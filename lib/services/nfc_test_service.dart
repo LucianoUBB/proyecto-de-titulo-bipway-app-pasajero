@@ -1,13 +1,35 @@
 import 'dart:async';
-import 'dart:convert';
-import 'package:nfc_manager/nfc_manager.dart';
-import 'package:nfc_manager/nfc_manager_android.dart';
+import 'package:flutter/services.dart';
 
+/// Servicio de prueba NFC para el frontend BipWay.
+/// Usa MethodChannel nativo (Kotlin) en lugar de nfc_manager.
 class NfcTestService {
+  static const MethodChannel _channel = MethodChannel('cl.luciano.frontend/nfc_reader');
+  static StreamController<String>? _tagStreamController;
+  static bool _initialized = false;
+
+  static void _init() {
+    if (_initialized) return;
+    _initialized = true;
+
+    _channel.setMethodCallHandler((call) async {
+      if (call.method == 'onTagRead') {
+        final text = call.arguments as String;
+        _tagStreamController?.add(text);
+      }
+    });
+  }
+
+  static Stream<String> get onTagRead {
+    _tagStreamController ??= StreamController<String>.broadcast();
+    return _tagStreamController!.stream;
+  }
+
   static Future<bool> isNfcAvailable() async {
     try {
-      final availability = await NfcManager.instance.checkAvailability();
-      return availability == NfcAvailability.enabled;
+      _init();
+      final result = await _channel.invokeMethod('checkNfcAvailable');
+      return result == true;
     } catch (e) {
       return false;
     }
@@ -22,41 +44,33 @@ class NfcTestService {
       );
     }
 
+    _init();
     final completer = Completer<NfcTestResult>();
 
-    try {
-      NfcManager.instance.startSession(
-        pollingOptions: {NfcPollingOption.iso14443, NfcPollingOption.iso15693},
-        onDiscovered: (NfcTag tag) async {
-          try {
-            final result = _parseTagComplete(tag);
-            await NfcManager.instance.stopSession();
-            if (!completer.isCompleted) {
-              completer.complete(result);
-            }
-          } catch (e) {
-            await NfcManager.instance.stopSession();
-            if (!completer.isCompleted) {
-              completer.complete(NfcTestResult(
-                exito: false,
-                mensaje: 'Error al parsear tag: $e',
-              ));
-            }
-          }
-        },
-      );
+    final subscription = onTagRead.listen((text) {
+      if (!completer.isCompleted) {
+        completer.complete(_parseTagFromText(text));
+      }
+    });
 
-      return await completer.future.timeout(
+    try {
+      await _channel.invokeMethod('startReading');
+
+      final result = await completer.future.timeout(
         const Duration(seconds: 20),
         onTimeout: () {
-          NfcManager.instance.stopSession();
           return NfcTestResult(
             exito: false,
             mensaje: 'Tiempo de espera agotado. Acerca un tag NFC al telefono.',
           );
         },
       );
+
+      await _channel.invokeMethod('stopReading');
+      subscription.cancel();
+      return result;
     } catch (e) {
+      subscription.cancel();
       return NfcTestResult(
         exito: false,
         mensaje: 'Error al iniciar lector NFC: $e',
@@ -64,103 +78,49 @@ class NfcTestService {
     }
   }
 
-  static NfcTestResult _parseTagComplete(NfcTag tag) {
+  static NfcTestResult _parseTagFromText(String text) {
     final result = <String, dynamic>{
-      'is_ndef': false,
-      'is_writable': false,
-      'records': <Map<String, dynamic>>[],
+      'text': text,
+      'is_ndef': true,
     };
 
-    final ndef = NdefAndroid.from(tag);
-    if (ndef != null) {
-      result['is_ndef'] = true;
-      result['is_writable'] = ndef.isWritable;
-      result['max_size'] = ndef.maxSize;
-
-      final cachedMessage = ndef.cachedNdefMessage;
-      if (cachedMessage != null) {
-        for (var i = 0; i < cachedMessage.records.length; i++) {
-          final record = cachedMessage.records[i];
-          final recordData = <String, dynamic>{
-            'index': i,
-            'type': record.type.toString(),
-            'type_name_format': record.typeNameFormat.toString(),
-          };
-
-          try {
-            final payload = record.payload;
-            if (payload.isNotEmpty && payload[0] == 0x02) {
-              final languageCodeLength = payload[0] & 0x3F;
-              final text = utf8.decode(
-                payload.sublist(2 + languageCodeLength),
-              );
-              recordData['text'] = text;
-              recordData['language'] = utf8.decode(
-                payload.sublist(2, 2 + languageCodeLength),
-              );
-            } else if (payload.isNotEmpty && payload[0] == 0xD1) {
-              recordData['text'] = utf8.decode(payload);
-            } else {
-              recordData['raw_hex'] = payload
-                  .map((b) => b.toRadixString(16).padLeft(2, '0'))
-                  .join(' ');
-            }
-          } catch (e) {
-            recordData['decode_error'] = e.toString();
-          }
-
-          result['records'].add(recordData);
-        }
-      }
-    }
-
-    final bipwayData = _tryParseBipWay(result);
+    final bipwayData = _tryParseBipWay(text);
     if (bipwayData != null) {
       result['bipway_data'] = bipwayData;
     }
 
     return NfcTestResult(
       exito: true,
-      mensaje: ndef != null
-          ? 'Tag NFC leido correctamente (${result['records'].length} registros)'
-          : 'Tag NFC detectado (sin datos NDEF)',
+      mensaje: 'Tag NFC leído: $text',
       parsedData: result,
-      rawData: result.toString(),
+      rawData: text,
       isBipWay: bipwayData != null,
     );
   }
 
-  static Map<String, dynamic>? _tryParseBipWay(Map<String, dynamic> tagData) {
-    final records = tagData['records'] as List<dynamic>?;
-    if (records == null || records.isEmpty) return null;
-
-    for (final record in records) {
-      final text = record['text'] as String?;
-      if (text == null) continue;
-
-      if (text.startsWith('BipWay|')) {
-        final parts = text.split('|');
-        if (parts.length >= 3) {
-          return {
-            'formato': 'BipWay',
-            'bus_id': int.tryParse(parts[1]),
-            'direccion': parts.length > 3 ? parts[3] : 'IDA',
-            'raw': text,
-          };
-        }
+  static Map<String, dynamic>? _tryParseBipWay(String text) {
+    if (text.startsWith('BipWay|')) {
+      final parts = text.split('|');
+      if (parts.length >= 2) {
+        return {
+          'formato': 'BipWay',
+          'bus_id': int.tryParse(parts[1]),
+          'direccion': parts.length > 3 ? parts[3] : 'IDA',
+          'raw': text,
+        };
       }
+    }
 
-      if (text.startsWith('B') && text.contains('|')) {
-        final parts = text.split('|');
-        if (parts.length >= 2) {
-          return {
-            'formato': 'QR_COMPAT',
-            'bus_id': int.tryParse(parts[0].replaceAll('B', '')),
-            'ruta_id': int.tryParse(parts[1]),
-            'direccion': parts.length > 2 && parts[2] == 'I' ? 'IDA' : 'VUELTA',
-            'raw': text,
-          };
-        }
+    if (text.startsWith('B') && text.contains('|')) {
+      final parts = text.split('|');
+      if (parts.length >= 2) {
+        return {
+          'formato': 'QR_COMPAT',
+          'bus_id': int.tryParse(parts[0].replaceAll('B', '')),
+          'ruta_id': int.tryParse(parts[1]),
+          'direccion': parts.length > 2 && parts[2] == 'I' ? 'IDA' : 'VUELTA',
+          'raw': text,
+        };
       }
     }
 
@@ -169,7 +129,7 @@ class NfcTestService {
 
   static void stopSession() {
     try {
-      NfcManager.instance.stopSession();
+      _channel.invokeMethod('stopReading');
     } catch (_) {}
   }
 }

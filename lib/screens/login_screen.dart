@@ -1,11 +1,15 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'main_screen.dart';
 import 'register_screen.dart';
 import 'onboarding_screen.dart';
 import 'permisos_screen.dart';
-import 'nfc_test_screen.dart';
+// NFC oculto temporalmente — reactivar cuando se implemente bien
+// import 'nfc_test_screen.dart';
+import 'cuenta_suspendida_screen.dart';
 import '../services/auth_service.dart';
+import '../formatters/rut_formatter.dart';
 
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
@@ -39,8 +43,6 @@ class _LoginScreenState extends State<LoginScreen> {
   }
 
   Future<void> _navigateToMain() async {
-    final tipo = AuthService.usuario?.tipoUsuario ?? 'pasajero';
-
     // Verificar si es la primera vez que inicia sesion
     final prefs = await SharedPreferences.getInstance();
     final tutorialShown = prefs.getBool('tutorial_shown') ?? false;
@@ -53,7 +55,7 @@ class _LoginScreenState extends State<LoginScreen> {
         context,
         MaterialPageRoute(builder: (_) => const OnboardingScreen()),
       );
-    } else if (!permisosSolicitados && tipo == 'pasajero' && mounted) {
+    } else if (!permisosSolicitados && mounted) {
       // Tutorial visto pero permisos no solicitados
       Navigator.pushReplacement(
         context,
@@ -63,7 +65,7 @@ class _LoginScreenState extends State<LoginScreen> {
       // Ya vio tutorial y permisos: ir directo al home
       Navigator.pushReplacement(
         context,
-        MaterialPageRoute(builder: (_) => MainScreen(tipoUsuario: tipo)),
+        MaterialPageRoute(builder: (_) => const MainScreen()),
       );
     }
   }
@@ -76,28 +78,38 @@ class _LoginScreenState extends State<LoginScreen> {
     final identificador = _identificadorController.text.trim();
     final password = _passwordController.text;
 
-    final exito = await AuthService.login(identificador, password);
+    final error = await AuthService.login(identificador, password);
 
     setState(() => _isLoading = false);
 
     if (!mounted) return;
 
-    if (exito) {
+    if (error == null) {
       _navigateToMain();
     } else {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Credenciales incorrectas o usuario desactivado'),
-          backgroundColor: Colors.red,
-          behavior: SnackBarBehavior.floating,
-        ),
-      );
+      // Si la cuenta esta suspendida, mostrar pantalla dedicada
+      if (error.toLowerCase().contains('suspendida')) {
+        Navigator.pushReplacement(
+          context,
+          MaterialPageRoute(
+            builder: (_) => CuentaSuspendidaScreen(email: identificador),
+          ),
+        );
+      } else {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(error),
+            backgroundColor: Colors.red,
+            behavior: SnackBarBehavior.floating,
+          ),
+        );
+      }
     }
   }
 
   String? _validarIdentificador(String? value) {
     if (value == null || value.trim().isEmpty) {
-      return 'Ingresa tu RUT o email';
+      return 'Ingresa tu RUT';
     }
     return null;
   }
@@ -136,9 +148,11 @@ class _LoginScreenState extends State<LoginScreen> {
                   const SizedBox(height: 40),
                   TextFormField(
                     controller: _identificadorController,
+                    inputFormatters: [RutFormatter()],
+                    keyboardType: TextInputType.text,
                     decoration: const InputDecoration(
-                      labelText: 'RUT o Email',
-                      hintText: '12.345.678-9 o correo@ejemplo.com',
+                      labelText: 'RUT',
+                      hintText: '12.345.678-9',
                       prefixIcon: Icon(Icons.person_outlined),
                       border: OutlineInputBorder(),
                     ),
@@ -205,22 +219,23 @@ class _LoginScreenState extends State<LoginScreen> {
                     },
                     child: const Text('¿No tienes cuenta? Regístrate aquí'),
                   ),
-                  const SizedBox(height: 16),
-                  TextButton.icon(
-                    onPressed: () {
-                      Navigator.push(
-                        context,
-                        MaterialPageRoute(
-                          builder: (_) => const NfcTestScreen(),
-                        ),
-                      );
-                    },
-                    icon: const Icon(Icons.nfc, size: 18),
-                    label: const Text('Probar NFC'),
-                    style: TextButton.styleFrom(
-                      foregroundColor: Colors.grey,
-                    ),
-                  ),
+                  // NFC oculto temporalmente — reactivar cuando se implemente bien
+                  // const SizedBox(height: 16),
+                  // TextButton.icon(
+                  //   onPressed: () {
+                  //     Navigator.push(
+                  //       context,
+                  //       MaterialPageRoute(
+                  //         builder: (_) => const NfcTestScreen(),
+                  //       ),
+                  //     );
+                  //   },
+                  //   icon: const Icon(Icons.nfc, size: 18),
+                  //   label: const Text('Probar NFC'),
+                  //   style: TextButton.styleFrom(
+                  //     foregroundColor: Colors.grey,
+                  //   ),
+                  // ),
                 ],
               ),
             ),

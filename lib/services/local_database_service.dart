@@ -1,10 +1,12 @@
 import 'package:sqflite/sqflite.dart';
 import 'package:path/path.dart';
 
+/// Base local del pasajero. Solo persiste eventos NFC (cola de mejora futura)
+/// y el log de sincronizaciones.
 class LocalDatabaseService {
   static Database? _database;
   static const String _dbName = 'bipway_local.db';
-  static const int _dbVersion = 1;
+  static const int _dbVersion = 2;
 
   static Future<Database> get database async {
     if (_database != null) return _database!;
@@ -25,35 +27,6 @@ class LocalDatabaseService {
   }
 
   static Future<void> _onCreate(Database db, int version) async {
-    await db.execute('''
-      CREATE TABLE pending_transactions (
-        id INTEGER PRIMARY KEY AUTOINCREMENT,
-        tipo TEXT NOT NULL,
-        datos TEXT NOT NULL,
-        timestamp_dispositivo TEXT NOT NULL,
-        sincronizado INTEGER DEFAULT 0,
-        intentos INTEGER DEFAULT 0,
-        ultimo_intento TEXT,
-        error TEXT,
-        created_at TEXT NOT NULL
-      )
-    ''');
-
-    await db.execute('''
-      CREATE TABLE pending_recargas (
-        id INTEGER PRIMARY KEY AUTOINCREMENT,
-        monto REAL NOT NULL,
-        fintoc_payment_id TEXT,
-        link_pago TEXT,
-        estado TEXT DEFAULT 'pendiente',
-        timestamp TEXT NOT NULL,
-        intentos INTEGER DEFAULT 0,
-        ultimo_intento TEXT,
-        error TEXT,
-        created_at TEXT NOT NULL
-      )
-    ''');
-
     await db.execute('''
       CREATE TABLE sync_log (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -82,139 +55,10 @@ class LocalDatabaseService {
   }
 
   static Future<void> _onUpgrade(Database db, int oldVersion, int newVersion) async {
-    // Manejar migraciones futuras aqui
-  }
-
-  // =====================================================
-  // PENDING TRANSACTIONS
-  // =====================================================
-
-  static Future<int> insertPendingTransaction({
-    required String tipo,
-    required Map<String, dynamic> datos,
-  }) async {
-    final db = await database;
-    return await db.insert('pending_transactions', {
-      'tipo': tipo,
-      'datos': datos.toString(),
-      'timestamp_dispositivo': DateTime.now().toIso8601String(),
-      'sincronizado': 0,
-      'intentos': 0,
-      'created_at': DateTime.now().toIso8601String(),
-    });
-  }
-
-  static Future<List<Map<String, dynamic>>> getPendingTransactions() async {
-    final db = await database;
-    return await db.query(
-      'pending_transactions',
-      where: 'sincronizado = 0',
-      orderBy: 'created_at ASC',
-    );
-  }
-
-  static Future<int> getPendingTransactionCount() async {
-    final db = await database;
-    final result = await db.rawQuery(
-      'SELECT COUNT(*) as count FROM pending_transactions WHERE sincronizado = 0',
-    );
-    return result.first['count'] as int;
-  }
-
-  static Future<void> markTransactionSynced(int id) async {
-    final db = await database;
-    await db.update(
-      'pending_transactions',
-      {
-        'sincronizado': 1,
-        'ultimo_intento': DateTime.now().toIso8601String(),
-      },
-      where: 'id = ?',
-      whereArgs: [id],
-    );
-  }
-
-  static Future<void> markTransactionFailed(int id, String error) async {
-    final db = await database;
-    await db.update(
-      'pending_transactions',
-      {
-        'intentos': 1,
-        'ultimo_intento': DateTime.now().toIso8601String(),
-        'error': error,
-      },
-      where: 'id = ?',
-      whereArgs: [id],
-    );
-  }
-
-  static Future<void> incrementTransactionAttempts(int id) async {
-    final db = await database;
-    await db.rawUpdate(
-      'UPDATE pending_transactions SET intentos = intentos + 1, ultimo_intento = ? WHERE id = ?',
-      [DateTime.now().toIso8601String(), id],
-    );
-  }
-
-  static Future<void> clearSyncedTransactions() async {
-    final db = await database;
-    await db.delete(
-      'pending_transactions',
-      where: 'sincronizado = 1',
-    );
-  }
-
-  // =====================================================
-  // PENDING RECARGAS
-  // =====================================================
-
-  static Future<int> insertPendingRecarga({
-    required double monto,
-    String? fintocPaymentId,
-    String? linkPago,
-  }) async {
-    final db = await database;
-    return await db.insert('pending_recargas', {
-      'monto': monto,
-      'fintoc_payment_id': fintocPaymentId,
-      'link_pago': linkPago,
-      'estado': 'pendiente',
-      'timestamp': DateTime.now().toIso8601String(),
-      'intentos': 0,
-      'created_at': DateTime.now().toIso8601String(),
-    });
-  }
-
-  static Future<List<Map<String, dynamic>>> getPendingRecargas() async {
-    final db = await database;
-    return await db.query(
-      'pending_recargas',
-      where: 'estado = ?',
-      whereArgs: ['pendiente'],
-      orderBy: 'created_at ASC',
-    );
-  }
-
-  static Future<void> updateRecargaStatus(int id, String estado, {String? error}) async {
-    final db = await database;
-    await db.update(
-      'pending_recargas',
-      {
-        'estado': estado,
-        'ultimo_intento': DateTime.now().toIso8601String(),
-        if (error != null) 'error': error,
-      },
-      where: 'id = ?',
-      whereArgs: [id],
-    );
-  }
-
-  static Future<void> incrementRecargaAttempts(int id) async {
-    final db = await database;
-    await db.rawUpdate(
-      'UPDATE pending_recargas SET intentos = intentos + 1, ultimo_intento = ? WHERE id = ?',
-      [DateTime.now().toIso8601String(), id],
-    );
+    // v2: se eliminaron las colas legacy (pending_transactions, pending_recargas)
+    for (final tabla in ['pending_transactions', 'pending_recargas']) {
+      await db.execute('DROP TABLE IF EXISTS $tabla');
+    }
   }
 
   // =====================================================
@@ -303,25 +147,8 @@ class LocalDatabaseService {
   // UTILIDADES
   // =====================================================
 
-  static Future<Map<String, dynamic>> getDatabaseStats() async {
-    final db = await database;
-
-    final pendingTx = await getPendingTransactionCount();
-    final pendingNfc = await getPendingNfcTransactionCount();
-    final pendingRecargas = await getPendingRecargas();
-
-    return {
-      'pending_transactions': pendingTx,
-      'pending_nfc_transactions': pendingNfc,
-      'pending_recargas': pendingRecargas.length,
-      'total_pending': pendingTx + pendingNfc + pendingRecargas.length,
-    };
-  }
-
   static Future<void> clearAll() async {
     final db = await database;
-    await db.delete('pending_transactions');
-    await db.delete('pending_recargas');
     await db.delete('nfc_transactions');
     await db.delete('sync_log');
   }

@@ -1,23 +1,14 @@
 import 'dart:convert';
-import 'package:http/http.dart' as http;
-import '../config/api_config.dart';
-import '../services/auth_service.dart';
+import 'api_client.dart';
 
 class MovimientoService {
-  // Constantes de tarifa (deben coincidir con config.py)
-  static const double _precioTramo = 3.14;
-  static const double _tarifaMinima = 800.0;
-  static const int _umbralTramosMinimos = 255;
 
   static Future<List<Map<String, dynamic>>> obtenerMovimientos({int limite = 10}) async {
     final List<Map<String, dynamic>> movimientos = [];
 
     // Obtener recargas
     try {
-      final recargasResponse = await http.get(
-        Uri.parse('${ApiConfig.baseUrl}/api/recarga/historial'),
-        headers: AuthService.authHeaders,
-      ).timeout(const Duration(seconds: 10));
+      final recargasResponse = await ApiClient.get('/api/recarga/historial');
 
       if (recargasResponse.statusCode == 200) {
         final recargasData = jsonDecode(recargasResponse.body);
@@ -40,23 +31,16 @@ class MovimientoService {
 
     // Obtener viajes
     try {
-      final viajesResponse = await http.get(
-        Uri.parse('${ApiConfig.baseUrl}/api/viaje/historial?limite=50'),
-        headers: AuthService.authHeaders,
-      ).timeout(const Duration(seconds: 10));
+      final viajesResponse = await ApiClient.get('/api/viaje/historial?limite=50');
 
       if (viajesResponse.statusCode == 200) {
         final viajesData = jsonDecode(viajesResponse.body);
         if (viajesData['exito'] == true) {
           for (final v in viajesData['viajes'] ?? []) {
             if (v['estado'] == 'completado') {
-              // Calcular tarifa desde nodos_recorridos
-              int nodos = v['nodos_recorridos'] ?? 1;
-              if (nodos < 1) nodos = 1;
-              double tarifaCalculada = nodos * _precioTramo;
-              double tarifa = nodos >= _umbralTramosMinimos
-                  ? tarifaCalculada
-                  : (tarifaCalculada > _tarifaMinima ? tarifaCalculada : _tarifaMinima);
+              // Usar tarifa calculada por el backend (precio diferenciado)
+              final double tarifa = (v['tarifa'] ?? 800.0).toDouble();
+              final int nodos = v['nodos_recorridos'] ?? 1;
 
               movimientos.add({
                 'tipo': 'viaje',

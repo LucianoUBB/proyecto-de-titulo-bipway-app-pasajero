@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -19,6 +21,8 @@ class _SaldoScreenState extends State<SaldoScreen> {
   String? _montoError;
   double? _montoSeleccionado;
   double? _ultimaRecarga;
+  Timer? _verificacionTimer;
+  int _intentosVerificacion = 0;
 
   final List<double> _montos = [1000, 3000, 5000, 10000, 15000, 30000];
 
@@ -30,6 +34,7 @@ class _SaldoScreenState extends State<SaldoScreen> {
 
   @override
   void dispose() {
+    _verificacionTimer?.cancel();
     _montoController.dispose();
     super.dispose();
   }
@@ -59,7 +64,10 @@ class _SaldoScreenState extends State<SaldoScreen> {
   void _seleccionarMonto(double monto) {
     setState(() {
       _montoSeleccionado = monto;
-      _montoController.clear();
+      _montoController.text = monto.toStringAsFixed(0);
+      _montoController.selection = TextSelection.collapsed(
+        offset: _montoController.text.length,
+      );
       _montoError = null;
     });
   }
@@ -68,7 +76,10 @@ class _SaldoScreenState extends State<SaldoScreen> {
     if (_ultimaRecarga != null) {
       setState(() {
         _montoSeleccionado = _ultimaRecarga;
-        _montoController.clear();
+        _montoController.text = _ultimaRecarga!.toStringAsFixed(0);
+        _montoController.selection = TextSelection.collapsed(
+          offset: _montoController.text.length,
+        );
         _montoError = null;
       });
     }
@@ -87,7 +98,7 @@ class _SaldoScreenState extends State<SaldoScreen> {
     final texto = _montoController.text.trim();
     if (texto.isNotEmpty) {
       final monto = int.tryParse(texto);
-      if (monto != null && monto >= 1000 && monto % 100 == 0) {
+      if (monto != null && monto >= 1000 && monto <= 50000 && monto % 100 == 0) {
         return monto.toDouble();
       }
     }
@@ -181,12 +192,16 @@ class _SaldoScreenState extends State<SaldoScreen> {
     if (!mounted) return;
 
     if (result['exito'] == true) {
-      final linkPago = result['link_pago'];
+      final linkPago = result['checkout_url'] ?? result['link_pago'];
       if (linkPago != null && linkPago.toString().isNotEmpty) {
         await launchUrl(
           Uri.parse(linkPago),
           mode: LaunchMode.inAppWebView,
         );
+        final paymentId = result['payment_id']?.toString();
+        if (paymentId != null && paymentId.isNotEmpty) {
+          _iniciarVerificacionPago(paymentId);
+        }
       } else {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
@@ -211,6 +226,58 @@ class _SaldoScreenState extends State<SaldoScreen> {
         ),
       );
     }
+  }
+
+  /// Confirma el pago cada 4 s hasta ~3 min. Los timers no corren con la
+  /// Custom Tab en primer plano: se retoman al volver a la app, que es justo
+  /// cuando hay que verificar.
+  void _iniciarVerificacionPago(String paymentId) {
+    _verificacionTimer?.cancel();
+    _intentosVerificacion = 0;
+    _verificacionTimer = Timer.periodic(const Duration(seconds: 4), (timer) async {
+      if (!mounted) {
+        timer.cancel();
+        return;
+      }
+      _intentosVerificacion++;
+      if (_intentosVerificacion > 45) {
+        timer.cancel();
+        _mostrarSnack('Pago pendiente de confirmación', Colors.orange);
+        return;
+      }
+      try {
+        final resultado = await RecargaService.verificarPago(paymentId);
+        if (!mounted) {
+          timer.cancel();
+          return;
+        }
+        if (resultado['exito'] != true) return;
+        final estado = resultado['estado'];
+        if (estado == 'aprobado') {
+          timer.cancel();
+          _mostrarSnack('Pago acreditado', Colors.green);
+          await _cargarSaldo();
+        } else if (estado == 'rechazado' ||
+            estado == 'expirado' ||
+            estado == 'cancelada') {
+          timer.cancel();
+          _mostrarSnack('El pago no se completó', Colors.red);
+        }
+      } catch (_) {
+        // Timeout puntual del ApiClient: se reintenta en el siguiente tick.
+      }
+    });
+  }
+
+  void _mostrarSnack(String mensaje, Color color) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(mensaje),
+        backgroundColor: color,
+        behavior: SnackBarBehavior.floating,
+      ),
+    );
   }
 
   Future<void> _recargaTest() async {
@@ -412,7 +479,7 @@ class _SaldoScreenState extends State<SaldoScreen> {
             ),
             const SizedBox(height: 4),
             Text(
-              'Mínimo \$1.000 • Multiplos de \$100',
+              'Mínimo \$1.000 • Multiplos de \$100 • Máximo \$50.000',
               style: TextStyle(fontSize: 11, color: Colors.grey[500]),
               textAlign: TextAlign.center,
             ),

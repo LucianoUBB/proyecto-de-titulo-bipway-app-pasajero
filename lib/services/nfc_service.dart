@@ -1,16 +1,39 @@
 import 'dart:async';
-import 'dart:convert';
-import 'package:nfc_manager/nfc_manager.dart';
-import 'package:nfc_manager/nfc_manager_android.dart';
+import 'package:flutter/services.dart';
 
+/// Servicio NFC para el frontend BipWay.
+/// Usa MethodChannel nativo (Kotlin) en lugar de nfc_manager.
 class NfcService {
+  static const MethodChannel _channel = MethodChannel('cl.luciano.frontend/nfc_reader');
+  static StreamController<String>? _tagStreamController;
+  static bool _initialized = false;
   static bool _isAvailable = false;
   static bool _isEmulating = false;
 
+  /// Inicializar el listener de eventos NFC
+  static void _init() {
+    if (_initialized) return;
+    _initialized = true;
+
+    _channel.setMethodCallHandler((call) async {
+      if (call.method == 'onTagRead') {
+        final text = call.arguments as String;
+        _tagStreamController?.add(text);
+      }
+    });
+  }
+
+  /// Stream de tags NFC leídos
+  static Stream<String> get onTagRead {
+    _tagStreamController ??= StreamController<String>.broadcast();
+    return _tagStreamController!.stream;
+  }
+
   static Future<bool> isNfcAvailable() async {
     try {
-      final availability = await NfcManager.instance.checkAvailability();
-      _isAvailable = availability == NfcAvailability.enabled;
+      _init();
+      final result = await _channel.invokeMethod('checkNfcAvailable');
+      _isAvailable = result == true;
       return _isAvailable;
     } catch (e) {
       _isAvailable = false;
@@ -24,31 +47,30 @@ class NfcService {
       if (!available) return null;
     }
 
+    _init();
     final completer = Completer<Map<String, dynamic>?>();
 
-    try {
-      NfcManager.instance.startSession(
-        pollingOptions: {NfcPollingOption.iso14443, NfcPollingOption.iso15693},
-        onDiscovered: (NfcTag tag) async {
-          try {
-            final result = _parseNfcTag(tag);
-            await NfcManager.instance.stopSession();
-            completer.complete(result);
-          } catch (e) {
-            await NfcManager.instance.stopSession();
-            completer.complete(null);
-          }
-        },
-      );
+    final subscription = onTagRead.listen((text) {
+      if (!completer.isCompleted) {
+        completer.complete(_parseNfcData(text));
+      }
+    });
 
-      return await completer.future.timeout(
+    try {
+      await _channel.invokeMethod('startReading');
+
+      final result = await completer.future.timeout(
         const Duration(seconds: 15),
         onTimeout: () {
-          NfcManager.instance.stopSession();
           return null;
         },
       );
+
+      await _channel.invokeMethod('stopReading');
+      subscription.cancel();
+      return result;
     } catch (e) {
+      subscription.cancel();
       return null;
     }
   }
@@ -62,11 +84,8 @@ class NfcService {
 
     try {
       _isEmulating = true;
-
-      NfcManager.instance.startSession(
-        pollingOptions: {NfcPollingOption.iso14443},
-        onDiscovered: (NfcTag tag) async {},
-      );
+      _init();
+      await _channel.invokeMethod('startReading');
 
       await Future.delayed(const Duration(seconds: 30));
 
@@ -81,35 +100,11 @@ class NfcService {
   static void stopSession() {
     try {
       _isEmulating = false;
-      NfcManager.instance.stopSession();
+      _channel.invokeMethod('stopReading');
     } catch (e) {}
   }
 
   static bool get isEmulating => _isEmulating;
-
-  static Map<String, dynamic>? _parseNfcTag(NfcTag tag) {
-    try {
-      final ndef = NdefAndroid.from(tag);
-      if (ndef == null) return null;
-
-      final cachedMessage = ndef.cachedNdefMessage;
-      if (cachedMessage == null || cachedMessage.records.isEmpty) return null;
-
-      final record = cachedMessage.records.first;
-      final payload = record.payload;
-
-      String text;
-      if (payload.isNotEmpty && payload[0] == 0x02) {
-        text = utf8.decode(payload.sublist(3));
-      } else {
-        text = utf8.decode(payload);
-      }
-
-      return _parseNfcData(text);
-    } catch (e) {
-      return null;
-    }
-  }
 
   static Map<String, dynamic>? _parseNfcData(String data) {
     final partes = data.split('|');

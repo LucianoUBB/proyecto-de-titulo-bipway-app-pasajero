@@ -2,12 +2,15 @@ import 'dart:async';
 import 'dart:math';
 import 'package:flutter/material.dart';
 import 'package:qr_flutter/qr_flutter.dart';
-import '../services/nfc_hce_pasajero_service.dart';
+// NFC oculto temporalmente — reactivar cuando se implemente bien
+// import '../services/nfc_hce_pasajero_service.dart';
 import '../services/qr_security.dart';
-import '../services/auth_service.dart';
+// import '../services/auth_service.dart';
 
-/// Pantalla de simulación con 2 QRs + 2 NFCs de prueba independientes.
-/// Cada pestaña genera QR y NFC con datos distintos (subida/bajada).
+/// Precio por nodo en modo simulación (precio plano = PRECIO_NODO_ABIERTO)
+const double _kPrecioSimulacion = 58.18;
+
+/// Pantalla de simulación con 2 QRs de prueba independientes (subida/bajada).
 class SimulacionScreen extends StatefulWidget {
   const SimulacionScreen({super.key});
 
@@ -23,14 +26,12 @@ class _SimulacionScreenState extends State<SimulacionScreen> {
   String _qrSubida = '';
   int _segSubida = 30;
   Timer? _timerSubida;
-  bool _nfcSubidaActivo = false;
 
   // Bajada
   int _nodoBajada = 400;
   String _qrBajada = '';
   int _segBajada = 30;
   Timer? _timerBajada;
-  bool _nfcBajadaActivo = false;
 
   final _random = Random();
 
@@ -61,99 +62,50 @@ class _SimulacionScreenState extends State<SimulacionScreen> {
         }
       });
     });
-
-    // Activar NFC de subida por defecto (pestaña activa)
-    _activarNfcActual();
   }
 
   @override
   void dispose() {
     _timerSubida?.cancel();
     _timerBajada?.cancel();
-    NfcHcePasajeroService.stopEmission();
+    // NFC oculto temporalmente — reactivar cuando se implemente bien
+    // NfcHcePasajeroService.stopEmission();
     super.dispose();
   }
 
   void _generarQrSubida() {
-    _nodoSubida = _random.nextInt(500) + 1;
+    _nodoSubida = _random.nextInt(180) + 1;
     final timestamp = DateTime.now().millisecondsSinceEpoch ~/ 1000;
     final datos = 'B1|1|I|T$timestamp|N$_nodoSubida';
     final firma = QrSecurity.firmar(datos);
     final qr = '$datos|$firma';
     setState(() => _qrSubida = qr);
 
-    // Actualizar NFC si está activo
-    if (_nfcSubidaActivo) {
-      _emitirNfc(qr);
-    }
+    // NFC oculto temporalmente — reactivar cuando se implemente bien
+    // if (_nfcSubidaActivo) {
+    //   _emitirNfc(qr);
+    // }
   }
 
   void _generarQrBajada() {
     final minBajada = _nodoSubida + 1;
-    _nodoBajada = minBajada + _random.nextInt(1529 - minBajada);
+    _nodoBajada = minBajada + _random.nextInt(180 - minBajada);
     final timestamp = DateTime.now().millisecondsSinceEpoch ~/ 1000;
     final datos = 'B1|1|I|T$timestamp|N$_nodoBajada';
     final firma = QrSecurity.firmar(datos);
     final qr = '$datos|$firma';
     setState(() => _qrBajada = qr);
 
-    // Actualizar NFC si está activo
-    if (_nfcBajadaActivo) {
-      _emitirNfc(qr);
-    }
+    // NFC oculto temporalmente — reactivar cuando se implemente bien
+    // if (_nfcBajadaActivo) {
+    //   _emitirNfc(qr);
+    // }
   }
 
-  Future<void> _emitirNfc(String qrData) async {
-    // El NFC emite los mismos datos que el QR
-    await NfcHcePasajeroService.startEmissionRaw(data: qrData);
-  }
-
-  Future<void> _activarNfcActual() async {
-    // Activar NFC según la pestaña activa
-    if (_selectedTab == 0) {
-      setState(() {
-        _nfcSubidaActivo = true;
-        _nfcBajadaActivo = false;
-      });
-      await _emitirNfc(_qrSubida);
-    } else {
-      setState(() {
-        _nfcSubidaActivo = false;
-        _nfcBajadaActivo = true;
-      });
-      await _emitirNfc(_qrBajada);
-    }
-  }
-
-  Future<void> _toggleNfcSubida() async {
-    if (_nfcSubidaActivo) {
-      await NfcHcePasajeroService.stopEmission();
-      setState(() => _nfcSubidaActivo = false);
-    } else {
-      // Desactivar bajada si estaba activo
-      if (_nfcBajadaActivo) {
-        await NfcHcePasajeroService.stopEmission();
-        setState(() => _nfcBajadaActivo = false);
-      }
-      setState(() => _nfcSubidaActivo = true);
-      await _emitirNfc(_qrSubida);
-    }
-  }
-
-  Future<void> _toggleNfcBajada() async {
-    if (_nfcBajadaActivo) {
-      await NfcHcePasajeroService.stopEmission();
-      setState(() => _nfcBajadaActivo = false);
-    } else {
-      // Desactivar subida si estaba activo
-      if (_nfcSubidaActivo) {
-        await NfcHcePasajeroService.stopEmission();
-        setState(() => _nfcSubidaActivo = false);
-      }
-      setState(() => _nfcBajadaActivo = true);
-      await _emitirNfc(_qrBajada);
-    }
-  }
+  // NFC oculto temporalmente — reactivar cuando se implemente bien
+  // Future<void> _emitirNfc(String qrData) async {
+  //   await NfcHcePasajeroService.startEmissionRaw(data: qrData);
+  // }
 
   @override
   Widget build(BuildContext context) {
@@ -172,7 +124,6 @@ class _SimulacionScreenState extends State<SimulacionScreen> {
                   child: GestureDetector(
                     onTap: () {
                       setState(() => _selectedTab = 0);
-                      _activarNfcActual();
                     },
                     child: Container(
                       padding: const EdgeInsets.symmetric(vertical: 16),
@@ -205,7 +156,6 @@ class _SimulacionScreenState extends State<SimulacionScreen> {
                   child: GestureDetector(
                     onTap: () {
                       setState(() => _selectedTab = 1);
-                      _activarNfcActual();
                     },
                     child: Container(
                       padding: const EdgeInsets.symmetric(vertical: 16),
@@ -242,26 +192,22 @@ class _SimulacionScreenState extends State<SimulacionScreen> {
           Expanded(
             child: _selectedTab == 0
                 ? _buildQrView(
-                    titulo: 'QR + NFC de Subida',
+                    titulo: 'QR de Subida',
                     nodo: _nodoSubida,
-                    descripcion: 'El chofer lee este QR o NFC para registrar la subida.',
+                    descripcion: 'Pasa este QR por la cámara del Validador para registrar la subida.',
                     color: Colors.green,
                     qrData: _qrSubida,
                     segundos: _segSubida,
-                    nfcActivo: _nfcSubidaActivo,
-                    onToggleNfc: _toggleNfcSubida,
                   )
                 : _buildQrView(
-                    titulo: 'QR + NFC de Bajada',
+                    titulo: 'QR de Bajada',
                     nodo: _nodoBajada,
-                    descripcion: 'El chofer lee este QR o NFC para registrar la bajada y cobrar.',
+                    descripcion: 'Pasa este QR por la cámara del Validador para registrar la bajada y cobrar.',
                     color: Colors.orange,
                     qrData: _qrBajada,
                     segundos: _segBajada,
-                    nfcActivo: _nfcBajadaActivo,
-                    onToggleNfc: _toggleNfcBajada,
                     extraInfo: 'Recorrido: Nodo $_nodoSubida → Nodo $_nodoBajada (${_nodoBajada - _nodoSubida} nodos)',
-                    tarifaEstimada: (_nodoBajada - _nodoSubida) * 3.14,
+                    tarifaEstimada: (_nodoBajada - _nodoSubida) * _kPrecioSimulacion,
                   ),
           ),
         ],
@@ -276,8 +222,6 @@ class _SimulacionScreenState extends State<SimulacionScreen> {
     required MaterialColor color,
     required String qrData,
     required int segundos,
-    required bool nfcActivo,
-    required VoidCallback onToggleNfc,
     String? extraInfo,
     double? tarifaEstimada,
   }) {
@@ -372,52 +316,8 @@ class _SimulacionScreenState extends State<SimulacionScreen> {
           ),
           const SizedBox(height: 16),
 
-          // NFC toggle
-          Card(
-            color: nfcActivo ? Colors.green[50] : Colors.grey[100],
-            child: Padding(
-              padding: const EdgeInsets.all(16),
-              child: Row(
-                children: [
-                  Icon(
-                    nfcActivo ? Icons.nfc : Icons.nfc_outlined,
-                    size: 32,
-                    color: nfcActivo ? Colors.green : Colors.grey,
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          nfcActivo ? 'NFC activo' : 'NFC inactivo',
-                          style: TextStyle(
-                            fontWeight: FontWeight.bold,
-                            color: nfcActivo ? Colors.green[800] : Colors.grey[600],
-                          ),
-                        ),
-                        Text(
-                          nfcActivo
-                              ? 'Acerca tu teléfono al lector ACR122U'
-                              : 'Activa NFC para probar con el lector',
-                          style: TextStyle(fontSize: 13, color: Colors.grey[600]),
-                        ),
-                      ],
-                    ),
-                  ),
-                  Switch(
-                    value: nfcActivo,
-                    onChanged: (_) => onToggleNfc(),
-                    activeColor: Colors.green,
-                  ),
-                ],
-              ),
-            ),
-          ),
-
           // Tarifa estimada
           if (tarifaEstimada != null) ...[
-            const SizedBox(height: 16),
             Card(
               color: Colors.blue[50],
               child: Padding(
@@ -428,7 +328,7 @@ class _SimulacionScreenState extends State<SimulacionScreen> {
                     const SizedBox(width: 8),
                     Expanded(
                       child: Text(
-                        'Tarifa estimada: ${_nodoBajada - _nodoSubida} nodos × \$3.14 = \$${tarifaEstimada.toStringAsFixed(0)}',
+                        'Tarifa estimada: ${_nodoBajada - _nodoSubida} nodos × \$${_kPrecioSimulacion.toStringAsFixed(2)} = \$${tarifaEstimada.toStringAsFixed(0)}',
                         style: TextStyle(fontSize: 13, color: Colors.blue[700]),
                       ),
                     ),

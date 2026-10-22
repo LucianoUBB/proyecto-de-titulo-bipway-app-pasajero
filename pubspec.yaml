@@ -1,7 +1,7 @@
 name: frontend
 description: "BipWay - Billetera Virtual para Transporte Interurbano"
 publish_to: 'none'
-version: 1.0.0+1
+version: 1.1.0+2
 
 environment:
   sdk: ^3.12.2
@@ -11,17 +11,13 @@ dependencies:
     sdk: flutter
   cupertino_icons: ^1.0.8
   intl: ^0.20.2
-  mobile_scanner: ^7.2.0
   http: ^1.2.0
   shared_preferences: ^2.2.0
   geolocator: ^11.0.0
   permission_handler: ^11.0.0
   url_launcher: ^6.2.0
   qr_flutter: ^4.1.0
-  path_provider: ^2.1.0
-  nfc_manager: ^4.2.1
   sqflite: ^2.3.0
-  workmanager: ^0.6.0
   connectivity_plus: ^6.0.3
   crypto: ^3.0.3
 

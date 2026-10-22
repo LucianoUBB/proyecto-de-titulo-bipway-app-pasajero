@@ -16,29 +16,29 @@ class QrSecurity {
   }
 
   /// Genera QR con firma HMAC-SHA256.
-  /// Formato: "BipWay|{rut}|T{timestamp}|{firma}"
-  static String generarQrFirmado(String rut) {
-    final timestamp = DateTime.now().millisecondsSinceEpoch ~/ 1000;
-    final datos = 'BipWay|$rut|T$timestamp';
+  /// Formato: "BipWay|{user_id}|T{timestamp_iso8601}|{firma}"
+  static String generarQrFirmado(int userId) {
+    final timestamp = DateTime.now().toUtc().toIso8601String();
+    final datos = 'BipWay|$userId|T$timestamp';
     final firma = firmar(datos);
     return '$datos|$firma';
   }
 
-  /// Extrae el RUT de un QR (firmado o legacy).
-  static String? extraerRut(String qrData) {
+  /// Extrae el user_id de un QR (firmado o legacy).
+  static int? extraerUserId(String qrData) {
     final partes = qrData.split('|');
     if (partes.length >= 2 && partes[0] == 'BipWay') {
-      return partes[1];
+      return int.tryParse(partes[1]);
     }
     return null;
   }
 
   /// Extrae el timestamp de un QR (firmado o legacy).
-  static int? extraerTimestamp(String qrData) {
+  static String? extraerTimestamp(String qrData) {
     final partes = qrData.split('|');
     for (final parte in partes) {
       if (parte.startsWith('T')) {
-        return int.tryParse(parte.substring(1));
+        return parte.substring(1);
       }
     }
     return null;
@@ -46,9 +46,14 @@ class QrSecurity {
 
   /// Verifica si un QR ha expirado.
   static bool estaExpirado(String qrData) {
-    final timestamp = extraerTimestamp(qrData);
-    if (timestamp == null) return true;
-    final ahora = DateTime.now().millisecondsSinceEpoch ~/ 1000;
-    return (ahora - timestamp) > ApiConfig.qrExpirationSeconds;
+    final timestampStr = extraerTimestamp(qrData);
+    if (timestampStr == null) return true;
+    try {
+      final timestamp = DateTime.parse(timestampStr).toUtc();
+      final ahora = DateTime.now().toUtc();
+      return ahora.difference(timestamp).inSeconds > ApiConfig.qrExpirationSeconds;
+    } catch (e) {
+      return true;
+    }
   }
 }

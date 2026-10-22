@@ -2,7 +2,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../formatters/rut_formatter.dart';
 import '../services/auth_service.dart';
-import 'main_screen.dart';
+import '../utils/password_validator.dart';
+import '../utils/rut_validator.dart';
+import '../widgets/password_requirements.dart';
+import 'verificacion_email_screen.dart';
 
 class RegisterScreen extends StatefulWidget {
   const RegisterScreen({super.key});
@@ -19,6 +22,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
   final _confirmPasswordController = TextEditingController();
   final _rutController = TextEditingController();
   bool _obscurePassword = true;
+  bool _obscureConfirm = true;
   bool _isLoading = false;
 
   @override
@@ -31,39 +35,10 @@ class _RegisterScreenState extends State<RegisterScreen> {
     super.dispose();
   }
 
-  bool _validarRut(String rut) {
-    String limpio = rut.replaceAll('.', '').replaceAll('-', '');
-    if (limpio.length < 2) return false;
-
-    String cuerpo = limpio.substring(0, limpio.length - 1);
-    String dv = limpio.substring(limpio.length - 1).toUpperCase();
-
-    int suma = 0;
-    int multiplicador = 2;
-    for (int i = cuerpo.length - 1; i >= 0; i--) {
-      suma += int.parse(cuerpo[i]) * multiplicador;
-      multiplicador = multiplicador == 7 ? 2 : multiplicador + 1;
-    }
-    int resto = suma % 11;
-    String dvCalculado = resto == 0 ? '0' : resto == 1 ? 'K' : (11 - resto).toString();
-
-    return dv == dvCalculado;
-  }
-
   Future<void> _register() async {
     if (!_formKey.currentState!.validate()) return;
 
     final rut = _rutController.text.trim();
-    if (!_validarRut(rut)) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('RUT inválido. Verifica el dígito verificador'),
-          backgroundColor: Colors.red,
-          behavior: SnackBarBehavior.floating,
-        ),
-      );
-      return;
-    }
 
     setState(() => _isLoading = true);
 
@@ -81,7 +56,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
     if (error == null) {
       Navigator.pushAndRemoveUntil(
         context,
-        MaterialPageRoute(builder: (_) => const MainScreen(tipoUsuario: 'pasajero')),
+        MaterialPageRoute(builder: (_) => VerificacionEmailScreen(email: _emailController.text.trim())),
         (route) => false,
       );
     } else {
@@ -123,15 +98,17 @@ class _RegisterScreenState extends State<RegisterScreen> {
                 const SizedBox(height: 24),
                 TextFormField(
                   controller: _nameController,
+                  maxLength: 50,
                   textCapitalization: TextCapitalization.words,
                   decoration: const InputDecoration(
-                    labelText: 'Nombre completo',
+                    labelText: 'Nombre *',
                     prefixIcon: Icon(Icons.person_outlined),
                     border: OutlineInputBorder(),
                   ),
                   validator: (value) {
-                    if (value == null || value.trim().isEmpty) {
-                      return 'Ingresa tu nombre completo';
+                    final n = value?.trim() ?? '';
+                    if (n.length < 2 || n.length > 50) {
+                      return 'El nombre debe tener entre 2 y 50 caracteres';
                     }
                     return null;
                   },
@@ -139,43 +116,32 @@ class _RegisterScreenState extends State<RegisterScreen> {
                 const SizedBox(height: 16),
                 TextFormField(
                   controller: _rutController,
-                  keyboardType: TextInputType.number,
-                  inputFormatters: [
-                    FilteringTextInputFormatter.digitsOnly,
-                    RutFormatter(),
-                  ],
+                  keyboardType: TextInputType.text,
+                  inputFormatters: [RutFormatter()],
                   decoration: const InputDecoration(
-                    labelText: 'RUT',
+                    labelText: 'RUT *',
                     hintText: '12.345.678-9',
                     prefixIcon: Icon(Icons.badge_outlined),
                     border: OutlineInputBorder(),
                   ),
-                  validator: (value) {
-                    if (value == null || value.trim().isEmpty) {
-                      return 'Ingresa tu RUT';
-                    }
-                    final clean = value.replaceAll(RegExp(r'[^0-9kK]'), '');
-                    if (clean.length < 2) {
-                      return 'RUT inválido';
-                    }
-                    return null;
-                  },
+                  validator: validarRut,
                 ),
                 const SizedBox(height: 16),
                 TextFormField(
                   controller: _emailController,
                   keyboardType: TextInputType.emailAddress,
                   decoration: const InputDecoration(
-                    labelText: 'Email',
+                    labelText: 'Email *',
                     prefixIcon: Icon(Icons.email_outlined),
                     border: OutlineInputBorder(),
                   ),
                   validator: (value) {
-                    if (value == null || value.isEmpty) {
+                    final e = value?.trim() ?? '';
+                    if (e.isEmpty) {
                       return 'Ingresa tu email';
                     }
-                    if (!value.contains('@')) {
-                      return 'Email inválido';
+                    if (!RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]{2,}$').hasMatch(e)) {
+                      return 'Correo electrónico inválido';
                     }
                     return null;
                   },
@@ -185,7 +151,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                   controller: _passwordController,
                   obscureText: _obscurePassword,
                   decoration: InputDecoration(
-                    labelText: 'Contraseña',
+                    labelText: 'Contraseña *',
                     prefixIcon: const Icon(Icons.lock_outlined),
                     border: const OutlineInputBorder(),
                     suffixIcon: IconButton(
@@ -201,24 +167,29 @@ class _RegisterScreenState extends State<RegisterScreen> {
                       },
                     ),
                   ),
-                  validator: (value) {
-                    if (value == null || value.isEmpty) {
-                      return 'Ingresa una contraseña';
-                    }
-                    if (value.length < 6) {
-                      return 'Mínimo 6 caracteres';
-                    }
-                    return null;
-                  },
+                  validator: validarPasswordFuerte,
                 ),
-                const SizedBox(height: 16),
+                PasswordRequirements(controller: _passwordController),
+                const SizedBox(height: 8),
                 TextFormField(
                   controller: _confirmPasswordController,
-                  obscureText: true,
-                  decoration: const InputDecoration(
-                    labelText: 'Confirmar contraseña',
-                    prefixIcon: Icon(Icons.lock_outlined),
-                    border: OutlineInputBorder(),
+                  obscureText: _obscureConfirm,
+                  decoration: InputDecoration(
+                    labelText: 'Confirmar contraseña *',
+                    prefixIcon: const Icon(Icons.lock_outlined),
+                    border: const OutlineInputBorder(),
+                    suffixIcon: IconButton(
+                      icon: Icon(
+                        _obscureConfirm
+                            ? Icons.visibility_off
+                            : Icons.visibility,
+                      ),
+                      onPressed: () {
+                        setState(() {
+                          _obscureConfirm = !_obscureConfirm;
+                        });
+                      },
+                    ),
                   ),
                   validator: (value) {
                     if (value == null || value.isEmpty) {

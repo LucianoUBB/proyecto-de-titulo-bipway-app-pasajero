@@ -22,14 +22,13 @@ class BipWayPasajeroHceService : HostApduService() {
         private val SW_NOT_FOUND = byteArrayOf(0x6A.toByte(), 0x82.toByte())
         private val SW_WRONG_LENGTH = byteArrayOf(0x67.toByte(), 0x00.toByte())
 
-        var payload: String = "BipWay|00.000.000-0|T0"
+        var payload: String = "BipWay|0"
             private set
         var isEmulating: Boolean = false
             private set
 
-        fun setPayload(rutUsuario: String) {
-            val timestamp = System.currentTimeMillis() / 1000
-            payload = "BipWay|$rutUsuario|T$timestamp"
+        fun setPayload(userId: Int) {
+            payload = "BipWay|$userId"
             Log.d(TAG, "Payload configurado: $payload")
         }
 
@@ -39,7 +38,7 @@ class BipWayPasajeroHceService : HostApduService() {
         }
 
         fun clearPayload() {
-            payload = "BipWay|00.000.000-0|T0"
+            payload = "BipWay|0"
             Log.d(TAG, "Payload reiniciado a valor por defecto")
         }
     }

@@ -1,13 +1,12 @@
 import 'package:flutter/material.dart';
 import 'home_screen.dart';
 import 'mi_qr_screen.dart';
-import 'historial_screen.dart';
+// Historial fuera del menú inferior por decisión: el historial de movimientos vive en la home (MovimientosScreen).
+// import 'historial_screen.dart';
 import 'simulacion_screen.dart';
-import 'home_chofer_screen.dart';
-import 'admin_screen.dart';
-import 'reportes_screen.dart';
-import '../services/auth_service.dart';
-import '../services/nfc_hce_pasajero_service.dart';
+// import '../services/auth_service.dart';
+// NFC oculto temporalmente — reactivar cuando se implemente bien
+// import '../services/nfc_hce_pasajero_service.dart';
 
 class MainScreen extends StatefulWidget {
   final String tipoUsuario;
@@ -24,34 +23,27 @@ class _MainScreenState extends State<MainScreen> {
   @override
   void initState() {
     super.initState();
+    // NFC oculto temporalmente — reactivar cuando se implemente bien
     // Activar NFC automáticamente para pasajeros
-    if (widget.tipoUsuario == 'pasajero') {
-      _activarNfcAutomatico();
-    }
+    // if (widget.tipoUsuario == 'pasajero') {
+    //   _activarNfcAutomatico();
+    // }
   }
 
-  Future<void> _activarNfcAutomatico() async {
-    final usuario = AuthService.usuario;
-    if (usuario == null) return;
-    await NfcHcePasajeroService.startEmission(rutUsuario: usuario.rut);
-  }
+  // NFC oculto temporalmente — reactivar cuando se implemente bien
+  // Future<void> _activarNfcAutomatico() async {
+  //   final usuario = AuthService.usuario;
+  //   if (usuario == null || usuario.userId == null) return;
+  //   await NfcHcePasajeroService.startEmission(userId: usuario.userId!);
+  // }
 
   @override
   Widget build(BuildContext context) {
-    if (widget.tipoUsuario == 'chofer') {
-      return _buildChoferScreen();
-    }
-    if (widget.tipoUsuario == 'admin') {
-      return _buildAdminScreen();
-    }
-    return _buildPasajeroScreen();
-  }
-
-  Widget _buildPasajeroScreen() {
     final screens = [
       const HomeScreen(),
       const MiQrScreen(),
-      const HistorialScreen(),
+      // Historial fuera del menú inferior por decisión (vive en la home / MovimientosScreen)
+      // const HistorialScreen(),
       const SimulacionScreen(),
     ];
 
@@ -74,43 +66,11 @@ class _MainScreenState extends State<MainScreen> {
             label: 'Mi QR',
           ),
           NavigationDestination(
-            icon: Icon(Icons.history_outlined),
-            selectedIcon: Icon(Icons.history),
-            label: 'Historial',
-          ),
-          NavigationDestination(
             icon: Icon(Icons.science_outlined),
             selectedIcon: Icon(Icons.science),
             label: 'Simular',
           ),
         ],
-      ),
-    );
-  }
-
-  Widget _buildChoferScreen() {
-    return const HomeChoferScreen();
-  }
-
-  Widget _buildAdminScreen() {
-    return DefaultTabController(
-      length: 2,
-      child: Scaffold(
-        appBar: AppBar(
-          title: const Text('Panel Admin'),
-          bottom: const TabBar(
-            tabs: [
-              Tab(icon: Icon(Icons.dashboard), text: 'Admin'),
-              Tab(icon: Icon(Icons.analytics), text: 'Reportes'),
-            ],
-          ),
-        ),
-        body: const TabBarView(
-          children: [
-            AdminScreen(),
-            ReportesScreen(),
-          ],
-        ),
       ),
     );
   }

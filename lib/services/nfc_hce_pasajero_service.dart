@@ -6,11 +6,11 @@ import 'package:flutter/services.dart';
 class NfcHcePasajeroService {
   static const MethodChannel _channel = MethodChannel('cl.luciano.frontend/nfc_hce_pasajero');
 
-  /// Activa la emisión NFC con el RUT del usuario.
-  static Future<bool> startEmission({required String rutUsuario}) async {
+  /// Activa la emisión NFC con el user_id del usuario.
+  static Future<bool> startEmission({required int userId}) async {
     try {
       final result = await _channel.invokeMethod('startHce', {
-        'rutUsuario': rutUsuario,
+        'userId': userId,
       });
       return result == true;
     } catch (e) {

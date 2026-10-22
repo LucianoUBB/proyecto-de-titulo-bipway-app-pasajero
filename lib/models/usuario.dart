@@ -1,4 +1,5 @@
 class Usuario {
+  final int? userId;
   final String rut;
   final String nombre;
   final String email;
@@ -11,6 +12,7 @@ class Usuario {
   final String fechaRegistro;
 
   Usuario({
+    this.userId,
     required this.rut,
     required this.nombre,
     this.email = '',
@@ -41,6 +43,7 @@ class Usuario {
 
   factory Usuario.fromJson(Map<String, dynamic> json) {
     return Usuario(
+      userId: json['user_id'],
       rut: json['rut'] ?? '',
       nombre: json['nombre'] ?? '',
       email: json['email'] ?? '',

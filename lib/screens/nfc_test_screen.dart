@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import '../services/nfc_test_service.dart';
-import '../services/viaje_service.dart';
+import '../services/nfc_bajada_api.dart';
 import '../services/gps_service.dart';
 import '../services/auth_service.dart';
 
@@ -103,7 +103,7 @@ class _NfcTestScreenState extends State<NfcTestScreen> {
     try {
       final posicion = await GpsService.obtenerUbicacion();
 
-      final resultado = await ViajeService.registrarBajada(
+      final resultado = await NfcBajadaApi.registrarBajada(
         latitud: posicion.latitude,
         longitud: posicion.longitude,
       );

@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import '../services/auth_service.dart';
 import 'main_screen.dart';
 
 class OnboardingScreen extends StatefulWidget {
@@ -26,21 +25,21 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
       icon: Icons.account_balance_wallet,
       title: 'Recarga tu Billetera',
       subtitle: 'Agrega saldo cuando quieras',
-      description: 'Recarga desde \$1.000 hasta \$100.000 usando transferencia bancaria segura.',
+      description: 'Recarga desde \$1.000 hasta \$50.000 usando transferencia bancaria segura.',
       color: const Color(0xFF2E7D32),
     ),
     _OnboardingPage(
       icon: Icons.qr_code_scanner,
       title: 'Escanea al Subir',
       subtitle: 'Check-in con un solo escaneo',
-      description: 'Al subir al bus, escanea el codigo QR que muestra el chofer en la tablet.',
+      description: 'Al subir al bus, escanea el código QR que muestra el chofer en la tablet.',
       color: const Color(0xFFE65100),
     ),
     _OnboardingPage(
-      icon: Icons.nfc,
-      title: 'NFC al Bajar',
-      subtitle: 'Check-out sin tocar nada',
-      description: 'Al bajar, acerca tu telefono al tag NFC del bus. Si no tienes NFC, escanea el QR de respaldo.',
+      icon: Icons.qr_code_scanner,
+      title: 'Escanea al Bajar',
+      subtitle: 'Check-out con un solo escaneo',
+      description: 'Al bajar del bus, pasa tu QR por la cámara del Validador (tablet) para registrar la bajada y el cobro.',
       color: const Color(0xFF6A1B9A),
     ),
     _OnboardingPage(
@@ -65,10 +64,9 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     if (!mounted) return;
 
     // Ir al home (el usuario ya esta logueado)
-    final tipo = AuthService.usuario?.tipoUsuario ?? 'pasajero';
     Navigator.pushReplacement(
       context,
-      MaterialPageRoute(builder: (_) => MainScreen(tipoUsuario: tipo)),
+      MaterialPageRoute(builder: (_) => const MainScreen()),
     );
   }
 

@@ -10,6 +10,8 @@ import 'estadisticas_screen.dart';
 import 'login_screen.dart';
 import 'onboarding_screen.dart';
 import 'movimientos_screen.dart';
+import 'cuenta_suspendida_screen.dart';
+import 'deuda_screen.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -23,6 +25,7 @@ class _HomeScreenState extends State<HomeScreen> {
   bool _isLoading = true;
   bool _tieneDeuda = false;
   double _montoDeuda = 0;
+  bool _suspensionDeuda = false;
   List<Map<String, dynamic>> _movimientos = [];
 
   @override
@@ -38,6 +41,7 @@ class _HomeScreenState extends State<HomeScreen> {
       final deuda = await DeudaService.verificarDeuda();
       _tieneDeuda = deuda['tiene_deuda'] == true;
       _montoDeuda = (deuda['monto_deuda'] ?? 0).toDouble();
+      _suspensionDeuda = deuda['suspension_deuda'] == true;
       _movimientos = await MovimientoService.obtenerMovimientos(limite: 5);
     } catch (e) {
       _saldo = AuthService.usuario?.saldo ?? 0;
@@ -134,7 +138,7 @@ class _HomeScreenState extends State<HomeScreen> {
                       ),
                       const SizedBox(height: 4),
                       Text(
-                        'Tus recargas y viajes apareceran aqui',
+                        'Tus recargas y viajes aparecerán aquí',
                         style: TextStyle(color: Colors.grey[400], fontSize: 13),
                       ),
                     ],
@@ -150,50 +154,72 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Widget _buildDeudaAlert() {
+    final suspendido = _suspensionDeuda;
+    final colorBase = suspendido ? Colors.red : Colors.orange;
+    final montoTxt = '\$${_montoDeuda.toStringAsFixed(0)}';
+
     return Card(
-      color: Colors.red.shade50,
+      color: suspendido ? Colors.red.shade50 : Colors.orange.shade50,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(16),
-        side: BorderSide(color: Colors.red.shade200),
+        side: BorderSide(color: suspendido ? Colors.red.shade200 : Colors.orange.shade200),
       ),
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Row(
-          children: [
-            Icon(Icons.warning_amber_rounded, size: 40, color: Colors.red.shade700),
-            const SizedBox(width: 16),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    'Tienes deuda pendiente',
-                    style: TextStyle(
-                      fontSize: 16,
-                      fontWeight: FontWeight.bold,
-                      color: Colors.red.shade700,
-                    ),
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    '\$${_montoDeuda.toStringAsFixed(0)} - Recarga para poder viajar',
-                    style: TextStyle(color: Colors.red.shade600),
-                  ),
-                ],
+      child: InkWell(
+        borderRadius: BorderRadius.circular(16),
+        onTap: () async {
+          await Navigator.push(
+            context,
+            MaterialPageRoute(builder: (_) => const DeudaScreen()),
+          );
+          if (mounted) _cargarDatos();
+        },
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Row(
+            children: [
+              Icon(
+                suspendido ? Icons.block_rounded : Icons.warning_amber_rounded,
+                size: 40,
+                color: colorBase.shade700,
               ),
-            ),
-            FilledButton(
-              style: FilledButton.styleFrom(backgroundColor: Colors.red.shade700),
-              onPressed: () async {
-                final result = await Navigator.push(
-                  context,
-                  MaterialPageRoute(builder: (_) => const SaldoScreen()),
-                );
-                if (result == true) _cargarDatos();
-              },
-              child: const Text('Recargar'),
-            ),
-          ],
+              const SizedBox(width: 16),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      suspendido
+                          ? 'Cuenta suspendida por deuda excedida'
+                          : 'Tienes deuda pendiente',
+                      style: TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.bold,
+                        color: colorBase.shade700,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      suspendido
+                          ? 'Debes $montoTxt. Recarga la totalidad para volver a viajar.'
+                          : 'Debes $montoTxt (tope \$12.000). Puedes seguir abordando; toca para ver el detalle.',
+                      style: TextStyle(color: colorBase.shade600),
+                    ),
+                  ],
+                ),
+              ),
+              FilledButton(
+                style: FilledButton.styleFrom(backgroundColor: colorBase.shade700),
+                onPressed: () async {
+                  final result = await Navigator.push(
+                    context,
+                    MaterialPageRoute(builder: (_) => const SaldoScreen()),
+                  );
+                  if (result == true) _cargarDatos();
+                },
+                child: const Text('Recargar'),
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -251,18 +277,28 @@ class _HomeScreenState extends State<HomeScreen> {
       context: context,
       builder: (context) => AlertDialog(
         icon: const Icon(Icons.person, size: 48),
-        title: Text(usuario?.nombre ?? 'Usuario'),
+        title: Row(
+          children: [
+            Expanded(
+              child: Text(usuario?.nombre ?? 'Usuario'),
+            ),
+            IconButton(
+              icon: const Icon(Icons.close),
+              tooltip: 'Cerrar',
+              onPressed: () => Navigator.pop(context),
+            ),
+          ],
+        ),
         content: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             _infoRow('RUT', usuario?.rut ?? ''),
             _infoRow('Email', usuario?.email ?? ''),
-            _infoRow('Tipo', usuario?.tipoUsuario ?? ''),
             const Divider(),
             ListTile(
               leading: const Icon(Icons.analytics, color: Color(0xFF1565C0)),
-              title: const Text('Mis Estadisticas'),
+              title: const Text('Mis Estadísticas'),
               contentPadding: EdgeInsets.zero,
               onTap: () {
                 Navigator.pop(context);
@@ -270,6 +306,15 @@ class _HomeScreenState extends State<HomeScreen> {
                   context,
                   MaterialPageRoute(builder: (_) => const EstadisticasScreen()),
                 );
+              },
+            ),
+            ListTile(
+              leading: const Icon(Icons.pause_circle_outline, color: Colors.orange),
+              title: const Text('Suspender cuenta'),
+              contentPadding: EdgeInsets.zero,
+              onTap: () {
+                Navigator.pop(context);
+                _confirmarSuspension();
               },
             ),
           ],
@@ -285,10 +330,6 @@ class _HomeScreenState extends State<HomeScreen> {
             },
             icon: const Icon(Icons.help_outline),
             label: const Text('Ver Tutorial'),
-          ),
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('Cerrar'),
           ),
           FilledButton(
             style: FilledButton.styleFrom(backgroundColor: Colors.red),
@@ -316,6 +357,141 @@ class _HomeScreenState extends State<HomeScreen> {
           Text(label, style: const TextStyle(color: Colors.grey)),
           Text(value, style: const TextStyle(fontWeight: FontWeight.bold)),
         ],
+      ),
+    );
+  }
+
+  void _confirmarSuspension() {
+    final email = AuthService.usuario?.email ?? '';
+    bool aceptado = false;
+
+    showDialog(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) => AlertDialog(
+          icon: const Icon(Icons.warning_amber_rounded, size: 48, color: Colors.orange),
+          title: const Text('¿Desea suspender su cuenta?'),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                // Warning
+                Container(
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: Colors.orange.withValues(alpha: 0.1),
+                    borderRadius: BorderRadius.circular(8),
+                    border: Border.all(color: Colors.orange.withValues(alpha: 0.3)),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Icon(Icons.info_outline, size: 18, color: Colors.orange[800]),
+                          const SizedBox(width: 8),
+                          Text(
+                            'Advertencia',
+                            style: TextStyle(
+                              fontWeight: FontWeight.bold,
+                              color: Colors.orange[800],
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 8),
+                      const Text(
+                        'Al suspender tu cuenta:',
+                        style: TextStyle(fontWeight: FontWeight.w600),
+                      ),
+                      const SizedBox(height: 4),
+                      const Text('• No podrás iniciar sesión en la aplicación.'),
+                      const Text('• Tus datos y historial se conservarán.'),
+                      const SizedBox(height: 8),
+                      const Text(
+                        'Para recuperar el acceso:',
+                        style: TextStyle(fontWeight: FontWeight.w600),
+                      ),
+                      const SizedBox(height: 4),
+                      const Text('• Recibirás un correo con un enlace de reactivación.'),
+                      const Text('• Haz clic en el enlace para reactivar tu cuenta.'),
+                      const Text('• El enlace expira en 48 horas.'),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 16),
+                // Pregunta
+                const Text(
+                  '¿Estás seguro de que deseas suspender tu cuenta?',
+                  style: TextStyle(fontWeight: FontWeight.w600, fontSize: 15),
+                ),
+                const SizedBox(height: 12),
+                // Checkbox obligatorio
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Checkbox(
+                      value: aceptado,
+                      onChanged: (value) {
+                        setDialogState(() => aceptado = value ?? false);
+                      },
+                    ),
+                    Expanded(
+                      child: GestureDetector(
+                        onTap: () => setDialogState(() => aceptado = !aceptado),
+                        child: Padding(
+                          padding: const EdgeInsets.only(top: 12),
+                          child: Text(
+                            'He leído la información y comprendo que mi cuenta será desactivada hasta que la reactivace mediante el enlace que se enviará a mi correo.',
+                            style: TextStyle(
+                              fontSize: 13,
+                              color: Colors.grey[700],
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('Cancelar'),
+            ),
+            FilledButton(
+              style: FilledButton.styleFrom(backgroundColor: Colors.orange),
+              onPressed: aceptado
+                  ? () async {
+                      Navigator.pop(ctx);
+                      final resultado = await AuthService.suspenderCuenta();
+                      if (!mounted) return;
+                      if (resultado['exito'] == true) {
+                        Navigator.pushAndRemoveUntil(
+                          context,
+                          MaterialPageRoute(
+                            builder: (_) => CuentaSuspendidaScreen(email: email),
+                          ),
+                          (route) => false,
+                        );
+                      } else {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(
+                            content: Text(resultado['mensaje'] ?? 'Error al suspender'),
+                            backgroundColor: Colors.red,
+                            behavior: SnackBarBehavior.floating,
+                          ),
+                        );
+                      }
+                    }
+                  : null,
+              child: const Text('Suspender cuenta'),
+            ),
+          ],
+        ),
       ),
     );
   }

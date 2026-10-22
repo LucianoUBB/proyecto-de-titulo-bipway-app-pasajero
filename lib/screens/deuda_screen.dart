@@ -1,7 +1,5 @@
 import 'package:flutter/material.dart';
 import '../services/deuda_service.dart';
-import '../services/auth_service.dart';
-import '../services/saldo_service.dart';
 import 'saldo_screen.dart';
 
 class DeudaScreen extends StatefulWidget {
@@ -73,8 +71,18 @@ class _DeudaScreenState extends State<DeudaScreen> {
 
   Widget _buildContent() {
     final tieneDeuda = _deuda['tiene_deuda'] == true;
+    final suspendido = _deuda['suspension_deuda'] == true;
     final saldoActual = (_deuda['saldo_actual'] ?? 0.0).toDouble();
     final montoDeuda = (_deuda['monto_deuda'] ?? 0.0).toDouble();
+
+    final String titulo;
+    if (suspendido) {
+      titulo = 'Cuenta Suspendida';
+    } else if (tieneDeuda) {
+      titulo = 'Tienes Deuda';
+    } else {
+      titulo = 'Sin Deuda';
+    }
 
     return RefreshIndicator(
       onRefresh: _cargarDeuda,
@@ -111,7 +119,7 @@ class _DeudaScreenState extends State<DeudaScreen> {
                 ),
                 const SizedBox(height: 16),
                 Text(
-                  tieneDeuda ? 'Tienes Deuda' : 'Sin Deuda',
+                  titulo,
                   style: const TextStyle(
                     color: Colors.white,
                     fontSize: 28,
@@ -129,10 +137,12 @@ class _DeudaScreenState extends State<DeudaScreen> {
                     ),
                   ),
                   const SizedBox(height: 8),
-                  const Text(
-                    'Debes regularizar tu saldo para poder viajar',
+                  Text(
+                    suspendido
+                        ? 'Recarga la totalidad de la deuda para volver a abordar'
+                        : 'Puedes seguir abordando mientras la deuda no supere el tope de \$12.000',
                     textAlign: TextAlign.center,
-                    style: TextStyle(color: Colors.white70, fontSize: 14),
+                    style: const TextStyle(color: Colors.white70, fontSize: 14),
                   ),
                 ] else ...[
                   Text(
@@ -168,10 +178,17 @@ class _DeudaScreenState extends State<DeudaScreen> {
                   if (tieneDeuda) ...[
                     const Divider(),
                     _detalleRow('Monto de deuda', '\$${montoDeuda.toStringAsFixed(0)}', esNegativo: true),
+                    const Divider(),
+                    _detalleRow('Tope de deuda', '\$12.000'),
                   ],
                   const Divider(),
-                  _detalleRow('Estado', tieneDeuda ? 'Con deuda' : 'Al dia',
-                      color: tieneDeuda ? Colors.red : Colors.green),
+                  _detalleRow(
+                    'Estado',
+                    suspendido ? 'Suspendido' : (tieneDeuda ? 'Con deuda' : 'Al dia'),
+                    color: suspendido
+                        ? Colors.red
+                        : (tieneDeuda ? Colors.orange : Colors.green),
+                  ),
                 ],
               ),
             ),
@@ -210,9 +227,11 @@ class _DeudaScreenState extends State<DeudaScreen> {
                       icon: const Icon(Icons.info_outline, size: 48, color: Color(0xFF1565C0)),
                       title: const Text('¿Que es la deuda?'),
                       content: const Text(
-                        'La deuda se genera cuando no escaneas el codigo QR al bajar del bus. '
+                        'La deuda se genera cuando no escaneas el código QR al bajar del bus. '
                         'El sistema aplica la tarifa maxima desde tu punto de subida hasta el terminal de destino.\n\n'
-                        'Para evitar deudas, siempre escanea al bajar o usa NFC.',
+                        'Puedes seguir abordando mientras la deuda no supere los \$12.000. '
+                        'Si la superas, no podrás abordar hasta recargar y pagar la totalidad.\n\n'
+                        'Para evitar deudas, siempre escanea al bajar.',
                       ),
                       actions: [
                         FilledButton(

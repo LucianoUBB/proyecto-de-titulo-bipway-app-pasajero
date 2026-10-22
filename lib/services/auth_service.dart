@@ -1,12 +1,18 @@
 import 'dart:convert';
+import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 import '../config/api_config.dart';
 import '../models/usuario.dart';
+import '../screens/login_screen.dart';
+import 'api_client.dart';
 
 class AuthService {
   static String? _token;
   static Usuario? _usuario;
+  static bool _manejandoSesionExpirada = false;
+
+  static final GlobalKey<NavigatorState> navigatorKey = GlobalKey<NavigatorState>();
 
   static String? get token => _token;
   static Usuario? get usuario => _usuario;
@@ -23,34 +29,35 @@ class AuthService {
     final userJson = prefs.getString('usuario');
     if (userJson != null) {
       _usuario = Usuario.fromJson(jsonDecode(userJson));
+      // Esta app es exclusiva de pasajeros: sesiones legadas de chofer/admin
+      // (del diseño una-sola-app) se descartan al arrancar.
+      if (_usuario!.tipoUsuario != 'pasajero') {
+        _token = null;
+        _usuario = null;
+        await prefs.remove('token');
+        await prefs.remove('usuario');
+      }
     }
   }
 
-  static Future<bool> login(String identificador, String password) async {
+  static Future<String?> login(String rut, String password) async {
     try {
-      final isEmail = identificador.contains('@');
-      final body = isEmail
-          ? {'email': identificador, 'password': password}
-          : {'rut': identificador, 'password': password};
-
       final response = await http.post(
-        Uri.parse('${ApiConfig.baseUrl}/api/login'),
+        Uri.parse('${ApiConfig.baseUrl}/api/login/pasajero'),
         headers: {'Content-Type': 'application/json'},
-        body: jsonEncode(body),
+        body: jsonEncode({'rut': rut, 'password': password}),
       ).timeout(const Duration(seconds: 10));
 
-      if (response.statusCode == 200) {
-        final data = jsonDecode(response.body);
-        if (data['exito'] == true) {
-          _token = data['token'];
-          _usuario = Usuario.fromJson(data['usuario']);
-          await _saveToLocal();
-          return true;
-        }
+      final data = jsonDecode(response.body);
+      if (response.statusCode == 200 && data['exito'] == true) {
+        _token = data['token'];
+        _usuario = Usuario.fromJson(data['usuario']);
+        await _saveToLocal();
+        return null;
       }
-      return false;
+      return data['mensaje'] ?? 'Credenciales incorrectas';
     } catch (e) {
-      return false;
+      return 'Error de conexión';
     }
   }
 
@@ -80,54 +87,110 @@ class AuthService {
 
       final data = jsonDecode(response.body);
       if (response.statusCode == 201 && data['exito'] == true) {
-        _token = data['token'];
-        _usuario = Usuario.fromJson(data['usuario']);
-        await _saveToLocal();
         return null;
       }
       return data['mensaje'] ?? 'Error al registrar';
     } catch (e) {
-      return 'Error de conexion. Verifica que el backend este corriendo.';
+      return 'Error de conexión. Verifica que el backend este corriendo.';
     }
   }
 
+  /// Logout local + best-effort invalidar session_id en el backend.
   static Future<void> logout() async {
+    final tokenAnterior = _token;
     _token = null;
     _usuario = null;
     final prefs = await SharedPreferences.getInstance();
     await prefs.remove('token');
     await prefs.remove('usuario');
+
+    if (tokenAnterior != null) {
+      try {
+        await http.post(
+          Uri.parse('${ApiConfig.baseUrl}/api/logout'),
+          headers: {
+            'Content-Type': 'application/json',
+            'Authorization': 'Bearer $tokenAnterior',
+          },
+        ).timeout(const Duration(seconds: 5));
+      } catch (_) {
+        // Best-effort: el token local ya quedó inválido de todas formas
+      }
+    }
+  }
+
+  /// Lee el campo `codigo` de un body 401 del backend (null si no viene).
+  static String? codigo401(http.Response response) {
+    try {
+      final data = jsonDecode(response.body);
+      if (data is Map<String, dynamic>) {
+        final codigo = data['codigo'];
+        if (codigo is String) return codigo;
+      }
+    } catch (_) {
+      // Body no-JSON: sin código
+    }
+    return null;
+  }
+
+  static String _mensajeParaSesion(String? codigo) {
+    if (codigo == 'sesion_reemplazada') {
+      return 'Sesión iniciada en otro dispositivo';
+    }
+    // token_expirado / token_antiguo / token_invalido / sin código
+    return 'Tu sesión expiró. Inicia sesión nuevamente.';
+  }
+
+  /// Se llama desde ApiClient cuando el backend responde 401.
+  /// [codigo] distingue "otro dispositivo" de una expiración real.
+  static Future<void> onSesionExpirada({String? codigo}) async {
+    if (_manejandoSesionExpirada) return;
+    _manejandoSesionExpirada = true;
+    try {
+      await logout();
+      final estado = navigatorKey.currentState;
+      if (estado != null) {
+        ScaffoldMessenger.of(estado.context).showSnackBar(
+          SnackBar(
+            content: Text(_mensajeParaSesion(codigo)),
+            backgroundColor: Colors.orange,
+          ),
+        );
+        await estado.pushAndRemoveUntil(
+          MaterialPageRoute(builder: (_) => const LoginScreen()),
+          (route) => false,
+        );
+      }
+    } finally {
+      _manejandoSesionExpirada = false;
+    }
   }
 
   static Future<void> _saveToLocal() async {
     final prefs = await SharedPreferences.getInstance();
     if (_token != null) await prefs.setString('token', _token!);
-    if (_usuario != null) await prefs.setString('usuario', jsonEncode({'rut': _usuario!.rut, 'nombre': _usuario!.nombre, 'email': _usuario!.email, 'tipo_usuario': _usuario!.tipoUsuario, 'saldo': _usuario!.saldo}));
+    if (_usuario != null) await prefs.setString('usuario', jsonEncode({'user_id': _usuario!.userId, 'rut': _usuario!.rut, 'nombre': _usuario!.nombre, 'email': _usuario!.email, 'tipo_usuario': _usuario!.tipoUsuario, 'saldo': _usuario!.saldo}));
   }
 
   static Future<Map<String, dynamic>> cambiarPassword(String passwordActual, String passwordNuevo) async {
     try {
-      final response = await http.put(
-        Uri.parse('${ApiConfig.baseUrl}/api/usuario/password'),
-        headers: authHeaders,
-        body: jsonEncode({
+      final response = await ApiClient.put(
+        '/api/usuario/password',
+        body: {
           'password_actual': passwordActual,
           'password_nuevo': passwordNuevo,
-        }),
-      ).timeout(const Duration(seconds: 10));
+        },
+      );
       return jsonDecode(response.body);
     } catch (e) {
-      return {'exito': false, 'mensaje': 'Error de conexion'};
+      return {'exito': false, 'mensaje': 'Error de conexión'};
     }
   }
 
   static Future<void> refreshUser() async {
     if (_usuario == null) return;
     try {
-      final response = await http.get(
-        Uri.parse('${ApiConfig.baseUrl}/api/usuario/${_usuario!.rut}'),
-        headers: authHeaders,
-      ).timeout(const Duration(seconds: 10));
+      final response = await ApiClient.get('/api/usuario/${_usuario!.rut}');
       if (response.statusCode == 200) {
         final data = jsonDecode(response.body);
         if (data['exito'] == true) {
@@ -137,6 +200,19 @@ class AuthService {
       }
     } catch (e) {
       // Error silencioso, no interrumpir al usuario
+    }
+  }
+
+  static Future<Map<String, dynamic>> suspenderCuenta() async {
+    try {
+      final response = await ApiClient.post('/api/cuenta/suspender');
+      final data = jsonDecode(response.body);
+      if (response.statusCode == 200 && data['exito'] == true) {
+        await logout();
+      }
+      return data;
+    } catch (e) {
+      return {'exito': false, 'mensaje': 'Error de conexión'};
     }
   }
 }

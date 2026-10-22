@@ -13,7 +13,6 @@ class PermisosScreen extends StatefulWidget {
 class _PermisosScreenState extends State<PermisosScreen> {
   bool _camara = false;
   bool _ubicacion = false;
-  bool _nfc = false;
   bool _procesando = false;
 
   @override
@@ -29,7 +28,6 @@ class _PermisosScreenState extends State<PermisosScreen> {
     setState(() {
       _camara = camara.isGranted;
       _ubicacion = ubicacion.isGranted;
-      _nfc = true; // NFC no requiere permiso runtime en Android
     });
   }
 
@@ -114,15 +112,6 @@ class _PermisosScreenState extends State<PermisosScreen> {
                 titulo: 'Ubicación',
                 descripcion: 'Para registrar tu posición al subir y bajar',
                 concedido: _ubicacion,
-              ),
-              const SizedBox(height: 16),
-
-              // NFC
-              _permisoTile(
-                icon: Icons.nfc,
-                titulo: 'NFC',
-                descripcion: 'Para pagos sin contacto al bajar del bus',
-                concedido: _nfc,
               ),
               const SizedBox(height: 40),
 

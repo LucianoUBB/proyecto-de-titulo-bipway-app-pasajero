@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 import 'package:frontend/screens/login_screen.dart';
 import 'package:frontend/screens/main_screen.dart';
 import 'services/auth_service.dart';
@@ -20,6 +19,7 @@ class MyApp extends StatelessWidget {
     return MaterialApp(
       title: 'BipWay',
       debugShowCheckedModeBanner: false,
+      navigatorKey: AuthService.navigatorKey,
       theme: ThemeData(
         colorScheme: ColorScheme.fromSeed(
           seedColor: const Color(0xFF1565C0),
@@ -42,7 +42,7 @@ class MyApp extends StatelessWidget {
         ),
       ),
       home: AuthService.isLoggedIn && AuthService.usuario != null
-          ? MainScreen(tipoUsuario: AuthService.usuario!.tipoUsuario)
+          ? const MainScreen()
           : const LoginScreen(),
     );
   }
