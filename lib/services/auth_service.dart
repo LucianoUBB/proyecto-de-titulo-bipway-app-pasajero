@@ -29,8 +29,7 @@ class AuthService {
     final userJson = prefs.getString('usuario');
     if (userJson != null) {
       _usuario = Usuario.fromJson(jsonDecode(userJson));
-      // Esta app es exclusiva de pasajeros: sesiones legadas de chofer/admin
-      // (del diseño una-sola-app) se descartan al arrancar.
+      // Solo pasajeros: se descartan sesiones legadas de chofer/admin
       if (_usuario!.tipoUsuario != 'pasajero') {
         _token = null;
         _usuario = null;
@@ -149,18 +148,19 @@ class AuthService {
     try {
       await logout();
       final estado = navigatorKey.currentState;
-      if (estado != null) {
-        ScaffoldMessenger.of(estado.context).showSnackBar(
-          SnackBar(
-            content: Text(_mensajeParaSesion(codigo)),
-            backgroundColor: Colors.orange,
-          ),
-        );
-        await estado.pushAndRemoveUntil(
-          MaterialPageRoute(builder: (_) => const LoginScreen()),
-          (route) => false,
-        );
-      }
+      if (estado == null) return;
+      final contexto = estado.context;
+      if (!contexto.mounted) return;
+      ScaffoldMessenger.of(contexto).showSnackBar(
+        SnackBar(
+          content: Text(_mensajeParaSesion(codigo)),
+          backgroundColor: Colors.orange,
+        ),
+      );
+      await estado.pushAndRemoveUntil(
+        MaterialPageRoute(builder: (_) => const LoginScreen()),
+        (route) => false,
+      );
     } finally {
       _manejandoSesionExpirada = false;
     }
@@ -187,6 +187,64 @@ class AuthService {
     }
   }
 
+  /// Solicita el código de recuperación por correo (respuesta genérica).
+  static Future<Map<String, dynamic>> solicitarRecuperacion(String email) async {
+    try {
+      final response = await ApiClient.post(
+        '/api/recuperar-password',
+        body: {'email': email},
+      );
+      return jsonDecode(response.body);
+    } catch (e) {
+      return {'exito': false, 'mensaje': 'Error de conexión'};
+    }
+  }
+
+  /// Restablece la contraseña con el código recibido por correo.
+  static Future<Map<String, dynamic>> restablecerPassword(String token, String passwordNueva) async {
+    try {
+      final response = await ApiClient.post(
+        '/api/restablecer-password',
+        body: {'token': token, 'password': passwordNueva},
+      );
+      return jsonDecode(response.body);
+    } catch (e) {
+      return {'exito': false, 'mensaje': 'Error de conexión'};
+    }
+  }
+
+  /// Actualiza el nombre del pasajero (pantalla 'Mis Datos'),
+  /// reconstruye el usuario en memoria y lo persiste en SharedPreferences.
+  static Future<Map<String, dynamic>> actualizarNombre(String nombre) async {
+    try {
+      final response = await ApiClient.put(
+        '/api/usuario/perfil',
+        body: {'nombre': nombre},
+      );
+      final data = jsonDecode(response.body);
+      if (response.statusCode == 200 && data['exito'] == true && _usuario != null) {
+        final u = _usuario!;
+        _usuario = Usuario(
+          userId: u.userId,
+          rut: u.rut,
+          nombre: nombre,
+          email: u.email,
+          telefono: u.telefono,
+          sexo: u.sexo,
+          fechaNacimiento: u.fechaNacimiento,
+          tipoUsuario: u.tipoUsuario,
+          saldo: u.saldo,
+          activo: u.activo,
+          fechaRegistro: u.fechaRegistro,
+        );
+        await _saveToLocal();
+      }
+      return data;
+    } catch (e) {
+      return {'exito': false, 'mensaje': 'Error de conexión'};
+    }
+  }
+
   static Future<void> refreshUser() async {
     if (_usuario == null) return;
     try {
@@ -199,7 +257,8 @@ class AuthService {
         }
       }
     } catch (e) {
-      // Error silencioso, no interrumpir al usuario
+      // Tolerado: no interrumpir al usuario si falla la actualizacion
+      debugPrint('Error al refrescar usuario: $e');
     }
   }
 

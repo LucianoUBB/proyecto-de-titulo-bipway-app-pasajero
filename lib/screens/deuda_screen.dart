@@ -89,7 +89,6 @@ class _DeudaScreenState extends State<DeudaScreen> {
       child: ListView(
         padding: const EdgeInsets.all(24),
         children: [
-          // Estado principal
           Container(
             width: double.infinity,
             padding: const EdgeInsets.all(32),
@@ -163,8 +162,6 @@ class _DeudaScreenState extends State<DeudaScreen> {
             ),
           ),
           const SizedBox(height: 32),
-
-          // Detalles
           Card(
             shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
             child: Padding(
@@ -194,8 +191,6 @@ class _DeudaScreenState extends State<DeudaScreen> {
             ),
           ),
           const SizedBox(height: 24),
-
-          // Acciones
           if (tieneDeuda) ...[
             SizedBox(
               width: double.infinity,

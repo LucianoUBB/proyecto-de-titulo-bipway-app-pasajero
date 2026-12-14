@@ -203,13 +203,7 @@ class _SaldoScreenState extends State<SaldoScreen> {
           _iniciarVerificacionPago(paymentId);
         }
       } else {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(result['mensaje'] ?? 'Recarga iniciada'),
-            backgroundColor: Colors.green,
-            behavior: SnackBarBehavior.floating,
-          ),
-        );
+        _mostrarSnack(result['mensaje'] ?? 'Recarga iniciada', Colors.green);
       }
       _montoController.clear();
       setState(() {
@@ -218,13 +212,7 @@ class _SaldoScreenState extends State<SaldoScreen> {
       });
       await _cargarSaldo();
     } else {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(result['mensaje'] ?? 'Error al iniciar recarga'),
-          backgroundColor: Colors.red,
-          behavior: SnackBarBehavior.floating,
-        ),
-      );
+      _mostrarSnack(result['mensaje'] ?? 'Error al iniciar recarga', Colors.red);
     }
   }
 
@@ -295,24 +283,11 @@ class _SaldoScreenState extends State<SaldoScreen> {
     if (result['exito'] == true) {
       await AuthService.refreshUser();
       await _cargarSaldo();
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('Recarga test: +\$${monto.toStringAsFixed(0)}'),
-          backgroundColor: Colors.green,
-          behavior: SnackBarBehavior.floating,
-        ),
-      );
+      _mostrarSnack('Recarga test: +\$${monto.toStringAsFixed(0)}', Colors.green);
       _montoController.clear();
       setState(() => _montoSeleccionado = null);
     } else {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(result['mensaje'] ?? 'Error en recarga test'),
-          backgroundColor: Colors.red,
-          behavior: SnackBarBehavior.floating,
-        ),
-      );
+      _mostrarSnack(result['mensaje'] ?? 'Error en recarga test', Colors.red);
     }
   }
 

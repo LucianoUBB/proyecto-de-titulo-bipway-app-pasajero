@@ -62,8 +62,6 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     await prefs.setBool('onboarding_completed', true);
 
     if (!mounted) return;
-
-    // Ir al home (el usuario ya esta logueado)
     Navigator.pushReplacement(
       context,
       MaterialPageRoute(builder: (_) => const MainScreen()),
@@ -96,7 +94,6 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
       body: SafeArea(
         child: Column(
           children: [
-            // Skip button
             Align(
               alignment: Alignment.topRight,
               child: TextButton(
@@ -104,8 +101,6 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                 child: const Text('Saltar', style: TextStyle(fontSize: 16)),
               ),
             ),
-
-            // Page view
             Expanded(
               child: PageView.builder(
                 controller: _pageController,
@@ -120,7 +115,6 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                     child: Column(
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
-                        // Icon
                         Container(
                           width: 120,
                           height: 120,
@@ -131,8 +125,6 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                           child: Icon(page.icon, size: 64, color: page.color),
                         ),
                         const SizedBox(height: 40),
-
-                        // Title
                         Text(
                           page.title,
                           style: const TextStyle(
@@ -142,8 +134,6 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                           textAlign: TextAlign.center,
                         ),
                         const SizedBox(height: 12),
-
-                        // Subtitle
                         Text(
                           page.subtitle,
                           style: TextStyle(
@@ -154,8 +144,6 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                           textAlign: TextAlign.center,
                         ),
                         const SizedBox(height: 24),
-
-                        // Description
                         Text(
                           page.description,
                           style: const TextStyle(
@@ -171,8 +159,6 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                 },
               ),
             ),
-
-            // Page indicators
             Row(
               mainAxisAlignment: MainAxisAlignment.center,
               children: List.generate(
@@ -191,14 +177,11 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
               ),
             ),
             const SizedBox(height: 32),
-
-            // Navigation buttons
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 32),
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  // Back button
                   if (_currentPage > 0)
                     TextButton.icon(
                       onPressed: _previousPage,
@@ -207,8 +190,6 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                     )
                   else
                     const SizedBox(width: 100),
-
-                  // Next/Finish button
                   FilledButton.icon(
                     onPressed: _nextPage,
                     icon: Icon(_currentPage == _pages.length - 1

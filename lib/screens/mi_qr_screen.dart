@@ -3,8 +3,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 import '../services/auth_service.dart';
-// NFC oculto temporalmente — reactivar cuando se implemente bien
-// import '../services/nfc_hce_pasajero_service.dart';
 import '../services/qr_security.dart';
 import '../services/scan_notification_service.dart';
 
@@ -26,8 +24,6 @@ class _MiQrScreenState extends State<MiQrScreen> {
   void initState() {
     super.initState();
     _generarQr();
-    // NFC oculto temporalmente — reactivar cuando se implemente bien
-    // _activarNfc();
     _iniciarScanPolling();
 
     _countdownTimer = Timer.periodic(const Duration(seconds: 1), (_) {
@@ -46,8 +42,6 @@ class _MiQrScreenState extends State<MiQrScreen> {
   void dispose() {
     _countdownTimer?.cancel();
     _scanPollTimer?.cancel();
-    // NFC oculto temporalmente — reactivar cuando se implemente bien
-    // NfcHcePasajeroService.stopEmission();
     super.dispose();
   }
 
@@ -65,15 +59,12 @@ class _MiQrScreenState extends State<MiQrScreen> {
     });
   }
 
-  /// Vibración + sonido cuando el QR fue escaneado exitosamente
   void _notificarEscaneoExitoso() {
-    // Vibración doble via HapticFeedback
     HapticFeedback.mediumImpact();
     Future.delayed(const Duration(milliseconds: 150), () {
       HapticFeedback.mediumImpact();
     });
 
-    // Feedback visual
     if (mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
@@ -98,25 +89,7 @@ class _MiQrScreenState extends State<MiQrScreen> {
     final userId = usuario.userId!;
     final qr = QrSecurity.generarQrFirmado(userId);
     setState(() => _qrData = qr);
-
-    // NFC oculto temporalmente — reactivar cuando se implemente bien
-    // if (_nfcActivo) {
-    //   NfcHcePasajeroService.startEmission(userId: userId);
-    // }
   }
-
-  // NFC oculto temporalmente — reactivar cuando se implemente bien
-  // Future<void> _activarNfc() async {
-  //   final usuario = AuthService.usuario;
-  //   if (usuario == null || usuario.userId == null) return;
-  //
-  //   final ok = await NfcHcePasajeroService.startEmission(
-  //     userId: usuario.userId!,
-  //   );
-  //   if (mounted) {
-  //     setState(() => _nfcActivo = ok);
-  //   }
-  // }
 
   @override
   Widget build(BuildContext context) {
@@ -129,7 +102,6 @@ class _MiQrScreenState extends State<MiQrScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            // Instrucciones
             Card(
               color: Colors.grey[100],
               child: Padding(
@@ -155,8 +127,6 @@ class _MiQrScreenState extends State<MiQrScreen> {
               ),
             ),
             const SizedBox(height: 24),
-
-            // QR
             Card(
               elevation: 4,
               shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
@@ -205,18 +175,6 @@ class _MiQrScreenState extends State<MiQrScreen> {
                         version: QrVersions.auto,
                         size: 250,
                       ),
-                    const SizedBox(height: 12),
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-                      decoration: BoxDecoration(
-                        color: Colors.grey.shade100,
-                        borderRadius: BorderRadius.circular(8),
-                      ),
-                      child: Text(
-                        _qrData,
-                        style: const TextStyle(fontSize: 12, fontFamily: 'monospace'),
-                      ),
-                    ),
                   ],
                 ),
               ),

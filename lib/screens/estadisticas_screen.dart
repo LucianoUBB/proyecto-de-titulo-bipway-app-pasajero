@@ -3,6 +3,7 @@ import 'package:http/http.dart' as http;
 import 'dart:convert';
 import '../config/api_config.dart';
 import '../services/auth_service.dart';
+import 'cambiar_password_screen.dart';
 
 class EstadisticasScreen extends StatefulWidget {
   const EstadisticasScreen({super.key});
@@ -36,7 +37,8 @@ class _EstadisticasScreenState extends State<EstadisticasScreen> {
         }
       }
     } catch (e) {
-      // Silently fail
+      // Tolerado: la pantalla queda sin estadisticas si algo falla
+      debugPrint('Error al cargar estadisticas: $e');
     }
     setState(() => _isLoading = false);
   }
@@ -45,7 +47,7 @@ class _EstadisticasScreenState extends State<EstadisticasScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Mis Estadísticas'),
+        title: const Text('Mis Datos'),
         leading: IconButton(
           icon: const Icon(Icons.arrow_back),
           onPressed: () => Navigator.pop(context),
@@ -107,13 +109,36 @@ class _EstadisticasScreenState extends State<EstadisticasScreen> {
           children: [
             const Icon(Icons.person, size: 48, color: Colors.white),
             const SizedBox(height: 12),
-            Text(
-              AuthService.usuario?.nombre ?? 'Usuario',
-              style: const TextStyle(
-                color: Colors.white,
-                fontSize: 20,
-                fontWeight: FontWeight.bold,
-              ),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Flexible(
+                  child: Text(
+                    AuthService.usuario?.nombre ?? 'Usuario',
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 20,
+                      fontWeight: FontWeight.bold,
+                    ),
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+                IconButton(
+                  icon: const Icon(Icons.edit_outlined, color: Colors.white70, size: 20),
+                  tooltip: 'Editar nombre',
+                  onPressed: _editarNombre,
+                ),
+                IconButton(
+                  icon: const Icon(Icons.lock_outline, color: Colors.white70, size: 20),
+                  tooltip: 'Cambiar contraseña',
+                  onPressed: () {
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(builder: (_) => const CambiarPasswordScreen()),
+                    );
+                  },
+                ),
+              ],
             ),
             const SizedBox(height: 8),
             Text(
@@ -124,6 +149,63 @@ class _EstadisticasScreenState extends State<EstadisticasScreen> {
         ),
       ),
     );
+  }
+
+  Future<void> _editarNombre() async {
+    final controller = TextEditingController(text: AuthService.usuario?.nombre ?? '');
+    final nuevoNombre = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Editar nombre'),
+        content: TextField(
+          controller: controller,
+          autofocus: true,
+          maxLength: 50,
+          decoration: const InputDecoration(
+            labelText: 'Nombre',
+            prefixIcon: Icon(Icons.person_outline),
+            border: OutlineInputBorder(),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Cancelar'),
+          ),
+          FilledButton(
+            onPressed: () {
+              final nombre = controller.text.trim();
+              if (nombre.length >= 2) Navigator.pop(ctx, nombre);
+            },
+            child: const Text('Guardar'),
+          ),
+        ],
+      ),
+    );
+
+    if (nuevoNombre == null || !mounted) return;
+
+    final resultado = await AuthService.actualizarNombre(nuevoNombre);
+    if (!mounted) return;
+
+    if (resultado['exito'] == true) {
+      setState(() {}); // refresca nombre desde AuthService.usuario
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Nombre actualizado'),
+          backgroundColor: Colors.green,
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+    } else {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(resultado['mensaje']?.toString() ?? 'Error al actualizar el nombre'),
+          backgroundColor: Colors.red,
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+    }
   }
 
   Widget _buildViajesCard() {

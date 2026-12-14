@@ -27,7 +27,10 @@ class _MovimientosScreenState extends State<MovimientosScreen> {
     try {
       _movimientos = await MovimientoService.obtenerTodosMovimientos();
       _filtrarMovimientos();
-    } catch (e) {}
+    } catch (e) {
+      // Se muestran los movimientos ya cargados (o vacio) si algo falla
+      debugPrint('Error al cargar movimientos: $e');
+    }
     setState(() => _isLoading = false);
   }
 
@@ -92,10 +95,7 @@ class _MovimientosScreenState extends State<MovimientosScreen> {
       ),
       body: Column(
         children: [
-          // Filtros de fecha
           _buildFiltros(),
-
-          // Lista de movimientos
           Expanded(
             child: _isLoading
                 ? const Center(child: CircularProgressIndicator())
@@ -169,7 +169,6 @@ class _MovimientosScreenState extends State<MovimientosScreen> {
             ],
           ),
           const SizedBox(height: 8),
-          // Resumen
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [

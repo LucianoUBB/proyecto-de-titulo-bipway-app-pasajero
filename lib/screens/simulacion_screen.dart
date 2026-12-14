@@ -1,16 +1,27 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:math';
 import 'package:flutter/material.dart';
 import 'package:qr_flutter/qr_flutter.dart';
-// NFC oculto temporalmente — reactivar cuando se implemente bien
-// import '../services/nfc_hce_pasajero_service.dart';
+import '../services/api_client.dart';
+import '../services/auth_service.dart';
 import '../services/qr_security.dart';
-// import '../services/auth_service.dart';
 
-/// Precio por nodo en modo simulación (precio plano = PRECIO_NODO_ABIERTO)
-const double _kPrecioSimulacion = 58.18;
+// Fallback offline de tarifa (el oficial lo calcula el backend).
+// Tarifario Buses Rayen: mínima $2.000 hasta 10 km; después crece por km
+// hasta la ruta completa ($4.800 / 68.1 km). Estima km por nodo promedio.
+const double _kTarifaMinima = 2000;
+const double _kKmInicial = 10;
+const double _kKmPosterior = (4800 - 2000) / (68.1 - 10);
+const double _kKmPorNodo = 68.1 / 180;
 
-/// Pantalla de simulación con 2 QRs de prueba independientes (subida/bajada).
+double _tarifaFallbackOffline(int nodos) {
+  final dKm = nodos * _kKmPorNodo;
+  if (dKm <= _kKmInicial) return _kTarifaMinima;
+  return _kTarifaMinima + (dKm - _kKmInicial) * _kKmPosterior;
+}
+
+// Pantalla de simulacion con 2 QRs de prueba independientes (subida/bajada)
 class SimulacionScreen extends StatefulWidget {
   const SimulacionScreen({super.key});
 
@@ -21,17 +32,19 @@ class SimulacionScreen extends StatefulWidget {
 class _SimulacionScreenState extends State<SimulacionScreen> {
   int _selectedTab = 0;
 
-  // Subida
   int _nodoSubida = 1;
   String _qrSubida = '';
   int _segSubida = 30;
   Timer? _timerSubida;
 
-  // Bajada
   int _nodoBajada = 400;
   String _qrBajada = '';
   int _segBajada = 30;
   Timer? _timerBajada;
+
+  // Estimacion de tarifa (backend o fallback local)
+  int? _tarifaEstimada;
+  bool _estimacionOffline = false;
 
   final _random = Random();
 
@@ -40,6 +53,7 @@ class _SimulacionScreenState extends State<SimulacionScreen> {
     super.initState();
     _generarQrSubida();
     _generarQrBajada();
+    _actualizarEstimacion();
 
     _timerSubida = Timer.periodic(const Duration(seconds: 1), (_) {
       if (!mounted) return;
@@ -68,44 +82,57 @@ class _SimulacionScreenState extends State<SimulacionScreen> {
   void dispose() {
     _timerSubida?.cancel();
     _timerBajada?.cancel();
-    // NFC oculto temporalmente — reactivar cuando se implemente bien
-    // NfcHcePasajeroService.stopEmission();
     super.dispose();
   }
 
   void _generarQrSubida() {
     _nodoSubida = _random.nextInt(180) + 1;
     final timestamp = DateTime.now().millisecondsSinceEpoch ~/ 1000;
-    final datos = 'B1|1|I|T$timestamp|N$_nodoSubida';
+    final userId = AuthService.usuario?.userId ?? 1;
+    final datos = 'B1|1|I|T$timestamp|N$_nodoSubida|U$userId';
     final firma = QrSecurity.firmar(datos);
     final qr = '$datos|$firma';
     setState(() => _qrSubida = qr);
-
-    // NFC oculto temporalmente — reactivar cuando se implemente bien
-    // if (_nfcSubidaActivo) {
-    //   _emitirNfc(qr);
-    // }
+    unawaited(_actualizarEstimacion());
   }
 
   void _generarQrBajada() {
     final minBajada = _nodoSubida + 1;
     _nodoBajada = minBajada + _random.nextInt(180 - minBajada);
     final timestamp = DateTime.now().millisecondsSinceEpoch ~/ 1000;
-    final datos = 'B1|1|I|T$timestamp|N$_nodoBajada';
+    final userId = AuthService.usuario?.userId ?? 1;
+    final datos = 'B1|1|I|T$timestamp|N$_nodoBajada|U$userId';
     final firma = QrSecurity.firmar(datos);
     final qr = '$datos|$firma';
     setState(() => _qrBajada = qr);
-
-    // NFC oculto temporalmente — reactivar cuando se implemente bien
-    // if (_nfcBajadaActivo) {
-    //   _emitirNfc(qr);
-    // }
+    unawaited(_actualizarEstimacion());
   }
 
-  // NFC oculto temporalmente — reactivar cuando se implemente bien
-  // Future<void> _emitirNfc(String qrData) async {
-  //   await NfcHcePasajeroService.startEmissionRaw(data: qrData);
-  // }
+  // Pide la tarifa al backend (misma formula del cobro real); sin red usa fallback local
+  Future<void> _actualizarEstimacion() async {
+    try {
+      final response = await ApiClient.post(
+        '/api/simular/tarifa',
+        body: {
+          'nodo_subida': _nodoSubida,
+          'nodo_bajada': _nodoBajada,
+          'ruta_id': 1,
+        },
+      );
+      final data = jsonDecode(response.body);
+      if (!mounted) return;
+      if (response.statusCode == 200 && data['exito'] == true) {
+        setState(() {
+          _tarifaEstimada = data['datos']['tarifa'];
+          _estimacionOffline = false;
+        });
+        return;
+      }
+      setState(() => _estimacionOffline = true);
+    } catch (_) {
+      if (mounted) setState(() => _estimacionOffline = true);
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -115,7 +142,6 @@ class _SimulacionScreenState extends State<SimulacionScreen> {
       ),
       body: Column(
         children: [
-          // Tabs
           Container(
             color: Colors.grey[100],
             child: Row(
@@ -187,8 +213,6 @@ class _SimulacionScreenState extends State<SimulacionScreen> {
               ],
             ),
           ),
-
-          // Contenido
           Expanded(
             child: _selectedTab == 0
                 ? _buildQrView(
@@ -207,7 +231,6 @@ class _SimulacionScreenState extends State<SimulacionScreen> {
                     qrData: _qrBajada,
                     segundos: _segBajada,
                     extraInfo: 'Recorrido: Nodo $_nodoSubida → Nodo $_nodoBajada (${_nodoBajada - _nodoSubida} nodos)',
-                    tarifaEstimada: (_nodoBajada - _nodoSubida) * _kPrecioSimulacion,
                   ),
           ),
         ],
@@ -223,14 +246,12 @@ class _SimulacionScreenState extends State<SimulacionScreen> {
     required String qrData,
     required int segundos,
     String? extraInfo,
-    double? tarifaEstimada,
   }) {
     return SingleChildScrollView(
       padding: const EdgeInsets.all(24),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          // Info
           Card(
             color: color[50],
             child: Padding(
@@ -268,8 +289,6 @@ class _SimulacionScreenState extends State<SimulacionScreen> {
             ),
           ),
           const SizedBox(height: 16),
-
-          // QR
           Card(
             elevation: 4,
             shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
@@ -315,9 +334,7 @@ class _SimulacionScreenState extends State<SimulacionScreen> {
             ),
           ),
           const SizedBox(height: 16),
-
-          // Tarifa estimada
-          if (tarifaEstimada != null) ...[
+          if (_tarifaEstimada != null || _estimacionOffline) ...[
             Card(
               color: Colors.blue[50],
               child: Padding(
@@ -328,7 +345,9 @@ class _SimulacionScreenState extends State<SimulacionScreen> {
                     const SizedBox(width: 8),
                     Expanded(
                       child: Text(
-                        'Tarifa estimada: ${_nodoBajada - _nodoSubida} nodos × \$${_kPrecioSimulacion.toStringAsFixed(2)} = \$${tarifaEstimada.toStringAsFixed(0)}',
+                        _tarifaEstimada != null
+                            ? 'Tarifa estimada: \$$_tarifaEstimada (${_nodoBajada - _nodoSubida} nodos)'
+                            : '≈ Tarifa estimada local: \$${_tarifaFallbackOffline(_nodoBajada - _nodoSubida).toStringAsFixed(0)} (${_nodoBajada - _nodoSubida} nodos)',
                         style: TextStyle(fontSize: 13, color: Colors.blue[700]),
                       ),
                     ),

@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'package:flutter/foundation.dart';
 import 'api_client.dart';
 
 class MovimientoService {
@@ -27,7 +28,10 @@ class MovimientoService {
           }
         }
       }
-    } catch (e) {}
+    } catch (e) {
+      // Tolerado: si fallan las recargas igual se muestran los viajes
+      debugPrint('Error al obtener recargas: $e');
+    }
 
     // Obtener viajes
     try {
@@ -55,8 +59,10 @@ class MovimientoService {
           }
         }
       }
-    } catch (e) {}
-
+    } catch (e) {
+      // Tolerado: si fallan los viajes igual se muestran las recargas
+      debugPrint('Error al obtener viajes: $e');
+    }
     // Ordenar por fecha (mas reciente primero)
     movimientos.sort((a, b) {
       final fechaA = a['fecha'] ?? '';
@@ -71,10 +77,7 @@ class MovimientoService {
     return movimientos;
   }
 
-  static Future<List<Map<String, dynamic>>> obtenerTodosMovimientos({
-    String? fechaInicio,
-    String? fechaFin,
-  }) async {
-    return await obtenerMovimientos(limite: 1000);
+  static Future<List<Map<String, dynamic>>> obtenerTodosMovimientos() async {
+    return obtenerMovimientos(limite: 1000);
   }
 }

@@ -1,12 +1,10 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'main_screen.dart';
 import 'register_screen.dart';
+import 'forgot_password_screen.dart';
 import 'onboarding_screen.dart';
 import 'permisos_screen.dart';
-// NFC oculto temporalmente — reactivar cuando se implemente bien
-// import 'nfc_test_screen.dart';
 import 'cuenta_suspendida_screen.dart';
 import '../services/auth_service.dart';
 import '../formatters/rut_formatter.dart';
@@ -42,32 +40,25 @@ class _LoginScreenState extends State<LoginScreen> {
     super.dispose();
   }
 
+  // Elige a donde ir segun el tutorial y los permisos ya vistos
   Future<void> _navigateToMain() async {
-    // Verificar si es la primera vez que inicia sesion
     final prefs = await SharedPreferences.getInstance();
     final tutorialShown = prefs.getBool('tutorial_shown') ?? false;
     final permisosSolicitados = prefs.getBool('permisos_solicitados') ?? false;
 
-    if (!tutorialShown && mounted) {
-      // Primera vez: mostrar tutorial
+    Widget destino = const MainScreen();
+    if (!tutorialShown) {
       await prefs.setBool('tutorial_shown', true);
-      Navigator.pushReplacement(
-        context,
-        MaterialPageRoute(builder: (_) => const OnboardingScreen()),
-      );
-    } else if (!permisosSolicitados && mounted) {
-      // Tutorial visto pero permisos no solicitados
-      Navigator.pushReplacement(
-        context,
-        MaterialPageRoute(builder: (_) => const PermisosScreen()),
-      );
-    } else {
-      // Ya vio tutorial y permisos: ir directo al home
-      Navigator.pushReplacement(
-        context,
-        MaterialPageRoute(builder: (_) => const MainScreen()),
-      );
+      destino = const OnboardingScreen();
+    } else if (!permisosSolicitados) {
+      destino = const PermisosScreen();
     }
+
+    if (!mounted) return;
+    Navigator.pushReplacement(
+      context,
+      MaterialPageRoute(builder: (_) => destino),
+    );
   }
 
   Future<void> _login() async {
@@ -80,14 +71,12 @@ class _LoginScreenState extends State<LoginScreen> {
 
     final error = await AuthService.login(identificador, password);
 
-    setState(() => _isLoading = false);
-
     if (!mounted) return;
+    setState(() => _isLoading = false);
 
     if (error == null) {
       _navigateToMain();
     } else {
-      // Si la cuenta esta suspendida, mostrar pantalla dedicada
       if (error.toLowerCase().contains('suspendida')) {
         Navigator.pushReplacement(
           context,
@@ -219,23 +208,17 @@ class _LoginScreenState extends State<LoginScreen> {
                     },
                     child: const Text('¿No tienes cuenta? Regístrate aquí'),
                   ),
-                  // NFC oculto temporalmente — reactivar cuando se implemente bien
-                  // const SizedBox(height: 16),
-                  // TextButton.icon(
-                  //   onPressed: () {
-                  //     Navigator.push(
-                  //       context,
-                  //       MaterialPageRoute(
-                  //         builder: (_) => const NfcTestScreen(),
-                  //       ),
-                  //     );
-                  //   },
-                  //   icon: const Icon(Icons.nfc, size: 18),
-                  //   label: const Text('Probar NFC'),
-                  //   style: TextButton.styleFrom(
-                  //     foregroundColor: Colors.grey,
-                  //   ),
-                  // ),
+                  TextButton(
+                    onPressed: () {
+                      Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (_) => const ForgotPasswordScreen(),
+                        ),
+                      );
+                    },
+                    child: const Text('¿Olvidaste tu contraseña?'),
+                  ),
                 ],
               ),
             ),

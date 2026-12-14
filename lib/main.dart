@@ -2,12 +2,10 @@ import 'package:flutter/material.dart';
 import 'package:frontend/screens/login_screen.dart';
 import 'package:frontend/screens/main_screen.dart';
 import 'services/auth_service.dart';
-import 'services/background_sync_service.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await AuthService.init();
-  await BackgroundSyncService.initialize();
   runApp(const MyApp());
 }
 

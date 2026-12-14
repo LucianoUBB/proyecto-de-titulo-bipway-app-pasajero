@@ -34,30 +34,25 @@ class _PermisosScreenState extends State<PermisosScreen> {
   Future<void> _solicitarPermisos() async {
     setState(() => _procesando = true);
 
-    // Solicitar cámara
     if (!_camara) {
       final result = await Permission.camera.request();
       setState(() => _camara = result.isGranted);
     }
 
-    // Solicitar ubicación
     if (!_ubicacion) {
       final result = await Permission.location.request();
       setState(() => _ubicacion = result.isGranted);
     }
 
-    // Marcar que los permisos fueron solicitados
     final prefs = await SharedPreferences.getInstance();
     await prefs.setBool('permisos_solicitados', true);
 
+    if (!mounted) return;
     setState(() => _procesando = false);
-
-    if (mounted) {
-      _continuar();
-    }
+    _continuar();
   }
 
-  void _continuar() async {
+  Future<void> _continuar() async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setBool('permisos_solicitados', true);
 
@@ -65,7 +60,7 @@ class _PermisosScreenState extends State<PermisosScreen> {
     Navigator.pushReplacement(
       context,
       MaterialPageRoute(
-        builder: (_) => MainScreen(tipoUsuario: 'pasajero'),
+        builder: (_) => const MainScreen(),
       ),
     );
   }
@@ -96,8 +91,6 @@ class _PermisosScreenState extends State<PermisosScreen> {
                 style: TextStyle(fontSize: 16, color: Colors.grey[600]),
               ),
               const SizedBox(height: 40),
-
-              // Cámara
               _permisoTile(
                 icon: Icons.camera_alt,
                 titulo: 'Cámara',
@@ -105,8 +98,6 @@ class _PermisosScreenState extends State<PermisosScreen> {
                 concedido: _camara,
               ),
               const SizedBox(height: 16),
-
-              // Ubicación
               _permisoTile(
                 icon: Icons.location_on,
                 titulo: 'Ubicación',
@@ -114,8 +105,6 @@ class _PermisosScreenState extends State<PermisosScreen> {
                 concedido: _ubicacion,
               ),
               const SizedBox(height: 40),
-
-              // Botón solicitar
               SizedBox(
                 width: double.infinity,
                 height: 56,
@@ -132,8 +121,6 @@ class _PermisosScreenState extends State<PermisosScreen> {
                 ),
               ),
               const SizedBox(height: 12),
-
-              // Saltar
               TextButton(
                 onPressed: _continuar,
                 child: Text(

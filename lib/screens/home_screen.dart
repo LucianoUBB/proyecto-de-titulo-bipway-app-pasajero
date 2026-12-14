@@ -67,19 +67,14 @@ class _HomeScreenState extends State<HomeScreen> {
         child: ListView(
           padding: const EdgeInsets.all(16),
           children: [
-            // Alerta de deuda
             if (_tieneDeuda) ...[
               _buildDeudaAlert(),
               const SizedBox(height: 16),
             ],
-
-            // Saldo
             _isLoading
                 ? const Center(child: CircularProgressIndicator())
                 : BalanceCard(balance: _saldo),
             const SizedBox(height: 12),
-
-            // Boton recargar
             SizedBox(
               width: double.infinity,
               child: FilledButton.icon(
@@ -99,8 +94,6 @@ class _HomeScreenState extends State<HomeScreen> {
               ),
             ),
             const SizedBox(height: 24),
-
-            // Movimientos de saldo
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
@@ -122,8 +115,6 @@ class _HomeScreenState extends State<HomeScreen> {
               ],
             ),
             const SizedBox(height: 8),
-
-            // Lista de movimientos
             if (_movimientos.isEmpty)
               Card(
                 child: Padding(
@@ -298,7 +289,7 @@ class _HomeScreenState extends State<HomeScreen> {
             const Divider(),
             ListTile(
               leading: const Icon(Icons.analytics, color: Color(0xFF1565C0)),
-              title: const Text('Mis Estadísticas'),
+              title: const Text('Mis Datos'),
               contentPadding: EdgeInsets.zero,
               onTap: () {
                 Navigator.pop(context);
@@ -335,7 +326,7 @@ class _HomeScreenState extends State<HomeScreen> {
             style: FilledButton.styleFrom(backgroundColor: Colors.red),
             onPressed: () async {
               await AuthService.logout();
-              if (!mounted) return;
+              if (!context.mounted) return;
               Navigator.pushReplacement(
                 context,
                 MaterialPageRoute(builder: (_) => const LoginScreen()),
@@ -376,7 +367,6 @@ class _HomeScreenState extends State<HomeScreen> {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                // Warning
                 Container(
                   padding: const EdgeInsets.all(12),
                   decoration: BoxDecoration(
@@ -421,13 +411,11 @@ class _HomeScreenState extends State<HomeScreen> {
                   ),
                 ),
                 const SizedBox(height: 16),
-                // Pregunta
                 const Text(
                   '¿Estás seguro de que deseas suspender tu cuenta?',
                   style: TextStyle(fontWeight: FontWeight.w600, fontSize: 15),
                 ),
                 const SizedBox(height: 12),
-                // Checkbox obligatorio
                 Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
